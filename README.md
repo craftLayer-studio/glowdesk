@@ -67,6 +67,30 @@ pnpm dev --port 3141         # next dev --webpack; migrates and seeds ./.data/pg
 
 Set `DATABASE_URL` to use real Postgres (node-postgres) instead of PGlite. `DEMO_MODE=false` hides OTP codes on screen.
 
+## Deploy (Cloudflare Workers)
+
+Built with [OpenNext for Cloudflare](https://opennext.js.org/cloudflare) and served at `https://glowdesk.craftlayer.store`. Config: `wrangler.jsonc`, `open-next.config.ts`.
+
+| Command | What it does |
+|---|---|
+| `pnpm cf:build` | Build the Worker into `.open-next/` |
+| `pnpm cf:preview` | Build and run it locally in workerd |
+| `pnpm cf:deploy` | Build and deploy (lead only) |
+| `pnpm cf-typegen` | Generate `cloudflare-env.d.ts` from `wrangler.jsonc` |
+| `DATABASE_URL=... pnpm db:migrate` | Apply the committed SQL migrations (node-postgres) |
+| `DATABASE_URL=... pnpm db:seed` | Seed the demo salon if the database is empty (safe to run twice) |
+
+| Binding / setting | Kind | Value |
+|---|---|---|
+| `ASSETS` | Assets | `.open-next/assets` |
+| `WORKER_SELF_REFERENCE` | Service | `glowdesk` (itself) |
+| `HYPERDRIVE` | Hyperdrive | `REPLACE_WITH_HYPERDRIVE_ID` (Neon Postgres) |
+| `APP_URL` | Var | `https://glowdesk.craftlayer.store` |
+| `SESSION_SECRET` | Secret | 32+ random characters; signs the staff session cookie |
+| `DEMO_MODE` | Var or secret (optional) | Defaults to demo mode (OTP codes on screen); set `false` for a real salon, which then requires `SESSION_SECRET` |
+
+On Workers the app opens a node-postgres pool over `HYPERDRIVE` per request and never migrates or seeds at runtime; run `db:migrate` and `db:seed` against Neon first. PGlite is aliased to a stub in the Worker build, so its WASM is not shipped. No file uploads, no R2 bucket.
+
 ## Demo walkthrough
 
 | Step | URL |

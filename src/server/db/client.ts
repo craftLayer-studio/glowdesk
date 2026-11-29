@@ -1,47 +1,67 @@
-import { mkdirSync } from "node:fs";
-import path from "node:path";
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle as drizzlePglite, type PgliteDatabase } from "drizzle-orm/pglite";
-import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
-import * as schema from "./schema";
+import type { PgliteDatabase } from "drizzle-orm/pglite";
+import type * as schema from "./schema";
 
 /** Drizzle database. node-postgres is used through the same query-builder surface. */
 export type DB = PgliteDatabase<typeof schema>;
 export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 export type Conn = DB | Tx;
 
-const MIGRATIONS = path.join(process.cwd(), "src/server/db/migrations");
+interface HyperdriveEnv {
+  HYPERDRIVE?: { connectionString: string };
+}
 
-/** Fresh in-memory database with migrations applied. For tests. */
-export async function createMemoryDb(): Promise<DB> {
-  const client = new PGlite();
-  const db = drizzlePglite(client, { schema });
-  await migratePglite(db, { migrationsFolder: MIGRATIONS });
-  return db;
+/** Cloudflare request context when running on Workers (OpenNext), else undefined. */
+async function workerContext(): Promise<{ env: HyperdriveEnv; ctx: object } | undefined> {
+  if (process.env.GLOWDESK_TARGET !== "cloudflare") return undefined;
+  const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+  const { env, ctx } = await getCloudflareContext({ async: true });
+  return { env: env as HyperdriveEnv, ctx };
+}
+
+/**
+ * One pool per request on Workers: Hyperdrive does the real pooling, and a socket opened in one
+ * request must never be used by another. Keyed by the request's ExecutionContext.
+ */
+const perRequest = new WeakMap<object, Promise<DB>>();
+
+async function workerDb(env: HyperdriveEnv): Promise<DB> {
+  const connectionString = env.HYPERDRIVE?.connectionString;
+  if (!connectionString) throw new Error("HYPERDRIVE binding is missing");
+  const { Pool } = await import("pg");
+  const { drizzle } = await import("drizzle-orm/node-postgres");
+  const sch = await import("./schema");
+  return drizzle(new Pool({ connectionString, max: 5 }), { schema: sch }) as unknown as DB;
 }
 
 async function createAppDb(): Promise<DB> {
   const url = process.env.DATABASE_URL;
   if (url) {
-    const { Pool } = await import("pg");
-    const { drizzle } = await import("drizzle-orm/node-postgres");
-    const { migrate } = await import("drizzle-orm/node-postgres/migrator");
-    const db = drizzle(new Pool({ connectionString: url }), { schema });
-    await migrate(db, { migrationsFolder: MIGRATIONS });
-    return db as unknown as DB;
+    const { createNodePgDb, migrateNodePg } = await import("./node-pg");
+    const db = createNodePgDb(url);
+    await migrateNodePg(db);
+    return db;
   }
-  const dir = process.env.PGLITE_DIR ?? path.join(process.cwd(), ".data/pglite");
-  mkdirSync(dir, { recursive: true });
-  const client = new PGlite(dir);
-  const db = drizzlePglite(client, { schema });
-  await migratePglite(db, { migrationsFolder: MIGRATIONS });
-  return db;
+  const { createPgliteDb } = await import("./pglite");
+  return createPgliteDb();
 }
 
 const g = globalThis as unknown as { __glowdeskDb?: Promise<DB> };
 
-/** Shared app database: migrated, and auto-seeded with the demo salon when empty. */
-export function getDb(): Promise<DB> {
+/**
+ * App database. On Workers: a per-request node-postgres pool over Hyperdrive (migrations and seed
+ * are run ahead of time with `pnpm db:migrate` and `pnpm db:seed`). On Node: one shared database,
+ * Postgres via `DATABASE_URL` or PGlite, migrated and auto-seeded with the demo salon when empty.
+ */
+export async function getDb(): Promise<DB> {
+  const cf = await workerContext();
+  if (cf) {
+    let db = perRequest.get(cf.ctx);
+    if (!db) {
+      db = workerDb(cf.env);
+      perRequest.set(cf.ctx, db);
+    }
+    return db;
+  }
   if (!g.__glowdeskDb) {
     g.__glowdeskDb = (async () => {
       const db = await createAppDb();

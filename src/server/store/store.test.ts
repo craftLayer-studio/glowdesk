@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { DAY_MS, istDate, istDateTime } from "@/domain";
-import { createMemoryDb, type DB } from "../db/client";
+import type { DB } from "../db/client";
+import { createMemoryDb } from "../db/pglite";
 import * as t from "../db/schema";
 import { DEMO, seedDemo } from "../db/seed";
 import {
@@ -94,12 +95,17 @@ describe("booking", () => {
     const svc = s.services.find((x) => x.durationMin === 45)!;
     const stylist = s.stylists[0];
     const date = tomorrow();
-    const start = istDateTime(date, 11 * 60);
+    // The demo seed books future visits relative to today, so pick times that are actually free.
+    const freeA = (await slots(db, DEMO.qrToken, svc.id, stylist.id, date)).slots;
+    const freeB = new Set((await slots(db, DEMO.qrToken, svc.id, s.stylists[1].id, date)).slots);
+    const start = freeA.find((x) => freeB.has(x))!;
+    const later = freeA.find((x) => x >= start + 60 * 60_000)!;
+    expect(start).toBeDefined();
+    expect(later).toBeDefined();
     const input = { name: "Ira Desai", phone: "9000022222", serviceId: svc.id, stylistId: stylist.id, startAt: start, consentServiceUpdates: true, consentMarketing: false };
     await bookAppointment(db, DEMO.qrToken, input);
     await expect(bookAppointment(db, DEMO.qrToken, { ...input, phone: "9000033333", startAt: start + 30 * 60_000 })).rejects.toMatchObject({ status: 409 });
     // Concurrent attempts at the same slot: exactly one wins.
-    const later = istDateTime(date, 15 * 60);
     const results = await Promise.allSettled([
       bookAppointment(db, DEMO.qrToken, { ...input, phone: "9000044444", startAt: later }),
       bookAppointment(db, DEMO.qrToken, { ...input, phone: "9000055555", startAt: later }),
