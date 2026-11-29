@@ -9,7 +9,7 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "REPLACE_WITH_HYPERDRIVE_ID",
+      "id": "f577a3eff8ad494c88edeb36afba967a",
       "localConnectionString": "postgres://postgres:postgres@localhost:5432/glowdesk"
     }
   ],
