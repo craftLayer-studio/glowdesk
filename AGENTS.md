@@ -60,9 +60,9 @@ MVP web app: Next.js 16.4.6 App Router, React 19.3, TypeScript strict, Astryx 0.
 
 | Path | What |
 |---|---|
-| `src/domain/` | Pure business rules with Vitest tests: money (paise), IST time, phone (E.164), booking overlap and slots, queue position, bill, GST rate from the GSTIN, commission, rebooking nudge planner, reminders, consent, ratings, dashboard metrics, OTP, UPI links |
+| `src/domain/` | Pure business rules with Vitest tests: money (paise), IST time, phone (E.164), booking overlap and slots, queue position, bill, how a bill is paid (`tender.ts`), dues (`dues.ts`), GST rate from the GSTIN, commission, rebooking nudge planner, reminders, consent, ratings, dashboard metrics, OTP, UPI links |
 | `src/server/db/` | Drizzle schema, client (PGlite or pg), SQL migrations (`migrations/`), demo seed |
-| `src/server/store/` | Use cases and data access; every query filters by `org_id`; multi-step writes in transactions. `store.test.ts` runs against in-memory PGlite |
+| `src/server/store/` | Use cases and data access; every query filters by `org_id`; multi-step writes in transactions. `store.test.ts` runs against in-memory PGlite. `guard.ts` has the org lock, `once()` and the actor; `test-shop.ts` makes small real shops for tests |
 | `src/server/adapters/messaging.ts` | Messaging interface; the `simulated` sender writes to `outbox` |
 | `src/server/http.ts`, `session.ts`, `rate-limit.ts` | Input parsing, JSON errors, signed httpOnly session cookie and role checks, in-memory limiter for public endpoints |
 | `src/app/api/` | Thin route handlers: `public/[qr]` (QR flows, rate-limited), `reviews`, `auth`, `staff/*` (staff role), `owner/*` (owner role) |
@@ -78,7 +78,12 @@ MVP web app: Next.js 16.4.6 App Router, React 19.3, TypeScript strict, Astryx 0.
 - Never trust client totals: bills are priced on the server from the menu, packages and memberships.
 - Every business row has `org_id`; every query filters by it. Public links use unguessable tokens.
 - GST on a new bill comes only from `serviceGstPercent(gstin)`: 5% with a valid GSTIN, otherwise 0. Never read `orgs.gst_percent`. Without a GSTIN no screen or bill mentions tax.
-- A UPI bill is saved only after staff confirm the exact amount (`receivedPaise`), which the server compares with its own total.
+- A UPI bill counts as paid only after staff confirm the exact amount (`receivedPaise`), which the server compares with its own total. Until then it is `awaiting_payment`: no revenue, no bill message, no recovered nudge.
+- Money lives in `payments` and `dues_ledger`. Rows are only added. A mistake is marked with `voided_at` or answered with a new row and a reason; bills are never edited or deleted. Bills from before migration 0002 have no `payments` rows: read them through `moneyOfVisits()`.
+- Every change of money runs in a transaction that starts with `lockOrg()`, checks again under the lock, and wraps its work in `once(requestKey)`, so two taps save one thing. Test it with `Promise.all` on a real in-memory database.
+- Who did it comes from the session (`actorOf`), never from the request body. Corrections call `requireOwner(actor)` and `cleanReason(text)`.
+- Revenue, spend and commission count only visits with status `paid`. A tip is never in `total`.
+- A client without a phone has `phone` = `none:<id>`. Check `hasPhone()` before a message or a due.
 - Every rating gets the same Google link and private comment box. Never route by stars: Google forbids it.
 - A public form never changes or shows a saved client name. Consent is logged as "staff" when staff add the client, "qr" when the client does.
 - No screen may say a message was sent while the sender is simulated.

@@ -5,6 +5,8 @@ export * from "./booking";
 export * from "./queue";
 export * from "./commission";
 export * from "./bill";
+export * from "./tender";
+export * from "./dues";
 export * from "./gst";
 export * from "./rebook";
 export * from "./review";

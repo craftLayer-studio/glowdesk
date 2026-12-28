@@ -51,7 +51,7 @@ export async function sendOwnerSummary(db: DB, orgId: string, now = new Date()) 
     db.select().from(orgs).where(eq(orgs.id, orgId)),
     db.select().from(users).where(and(eq(users.orgId, orgId), eq(users.role, "owner"))),
     db.select({ id: appointments.id }).from(appointments).where(and(eq(appointments.orgId, orgId), eq(appointments.status, "booked"), gte(appointments.startAt, new Date(today)), lt(appointments.startAt, new Date(today + DAY_MS)))),
-    db.select({ total: visits.total }).from(visits).where(and(eq(visits.orgId, orgId), gte(visits.createdAt, new Date(today - DAY_MS)), lt(visits.createdAt, new Date(today)))),
+    db.select({ total: visits.total }).from(visits).where(and(eq(visits.orgId, orgId), eq(visits.status, "paid"), gte(visits.createdAt, new Date(today - DAY_MS)), lt(visits.createdAt, new Date(today)))),
     db.select({ p: rebookNudges.recoveredPaise }).from(rebookNudges).where(and(eq(rebookNudges.orgId, orgId), gte(rebookNudges.sentAt, new Date(today - 30 * DAY_MS)))),
     dueList(db, orgId, t, 7),
   ]);

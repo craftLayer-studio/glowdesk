@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatINR, percentOf, rupees } from "./money";
+import { formatINR, percentOf, rupees, splitPaise } from "./money";
 
 describe("money", () => {
   it("converts rupees to integer paise", () => {
@@ -11,6 +11,14 @@ describe("money", () => {
     expect(percentOf(10001, 5)).toBe(500);
     expect(percentOf(10010, 5)).toBe(501);
     expect(() => percentOf(100, -1)).toThrow();
+  });
+
+  it("shares an amount by weight without losing a paisa", () => {
+    expect(splitPaise(10_000, [1, 1, 1])).toEqual([3334, 3333, 3333]);
+    expect(splitPaise(100, [0, 3, 1])).toEqual([0, 75, 25]);
+    expect(splitPaise(0, [5, 5])).toEqual([0, 0]);
+    expect(splitPaise(7, [0, 0])).toEqual([7, 0]);
+    expect(splitPaise(1, [])).toEqual([]);
   });
 
   it("formats INR with Indian grouping", () => {

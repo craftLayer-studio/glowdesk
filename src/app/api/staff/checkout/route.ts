@@ -1,30 +1,26 @@
-import { PAYMENT_METHODS } from "@/domain";
 import { getDb } from "@/server/db/client";
-import { bool, handle, idList, oneOf, optInt, optStr, readBody, str } from "@/server/http";
-import { qrDataUri } from "@/server/qr";
-import { requireRole } from "@/server/session";
+import { bool, handle, int, readBody, str } from "@/server/http";
+import { upiQr } from "@/server/qr";
+import { actorOf, requireRole } from "@/server/session";
 import { checkout, previewCheckout } from "@/server/store";
+import { parseCheckout } from "./parse";
 
 /**
  * Bill a visit. Prices and totals are always computed on the server. `preview: true` prices without saving
- * and, for UPI, returns the QR to show the client. A UPI bill is saved only with `receivedPaise`.
+ * and, for UPI, returns the QR to show the client. Saving needs the total the screen showed and a key per form,
+ * so a price that changed or a second tap never makes a wrong or double bill. UPI money needs `receivedPaise`,
+ * or `awaitUpi` to save the bill as not paid yet.
  */
 export async function POST(request: Request) {
   return handle(async () => {
     const s = await requireRole("staff");
     const b = await readBody(request);
-    const input = {
-      customerId: str(b, "customerId", 64),
-      stylistId: str(b, "stylistId", 64),
-      serviceIds: idList(b, "serviceIds"),
-      method: oneOf(b, "method", PAYMENT_METHODS),
-      appointmentId: optStr(b, "appointmentId", 64),
-      queueEntryId: optStr(b, "queueEntryId", 64),
-      receivedPaise: optInt(b, "receivedPaise") ?? undefined,
-    };
+    const input = parseCheckout(b);
     const db = await getDb();
-    if (!bool(b, "preview")) return checkout(db, s.orgId, input);
-    const preview = await previewCheckout(db, s.orgId, input);
-    return { ...preview, upiQr: preview.upiLink ? await qrDataUri(preview.upiLink) : null };
+    if (!bool(b, "preview")) {
+      return checkout(db, s.orgId, { ...input, expectedTotalPaise: int(b, "expectedTotalPaise"), requestKey: str(b, "requestKey", 64) }, new Date(), actorOf(s));
+    }
+    const preview = await previewCheckout(db, s.orgId, input, new Date(), actorOf(s));
+    return { ...preview, ...(await upiQr(preview.upiLink)) };
   });
 }

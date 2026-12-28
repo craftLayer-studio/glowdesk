@@ -151,7 +151,7 @@ describe("checkout, packages and memberships", () => {
     const [client] = await db.select().from(t.customers).where(eq(t.customers.phone, "+919000022222"));
     const [stylist] = await db.select().from(t.stylists).where(eq(t.stylists.orgId, orgId));
     await sellPlan(db, orgId, { customerId: client.id, kind: "package", planId: plan.id, stylistId: stylist.id, method: "cash" });
-    await sellPlan(db, orgId, { customerId: client.id, kind: "membership", planId: gold.id, method: "upi" });
+    await sellPlan(db, orgId, { customerId: client.id, kind: "membership", planId: gold.id, method: "upi", receivedPaise: gold.pricePaise });
     const res = await checkout(db, orgId, { customerId: client.id, stylistId: stylist.id, serviceIds: [plan.serviceId, plan.serviceId], method: "wallet" });
     expect(res.bill.total).toBe(0);
     const d = await clientDetail(db, orgId, client.id);

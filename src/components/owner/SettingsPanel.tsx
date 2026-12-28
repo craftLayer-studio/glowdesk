@@ -24,6 +24,8 @@ type Settings = {
   upiVpa: string;
   googleReviewUrl: string;
   followUpOffer: string;
+  duesLimitPaise: number;
+  staffDiscountLimitPercent: number;
   isDemo: boolean;
 };
 
@@ -55,6 +57,8 @@ function SettingsForm({ initial }: { initial: Settings }) {
         upiVpa: body.upiVpa,
         googleReviewUrl: body.googleReviewUrl,
         followUpOffer: body.followUpOffer,
+        duesLimitPaise: body.duesLimitPaise,
+        staffDiscountLimitPercent: body.staffDiscountLimitPercent,
       });
       setMsg({ ok: true, text: "Saved" });
     } catch (e) {
@@ -88,6 +92,8 @@ function SettingsForm({ initial }: { initial: Settings }) {
           ? `Your bills are tax invoices. ${SALON_SERVICE_GST_PERCENT}% GST is added on top of your menu prices. The law sets this rate for salon services, so you cannot change it.`
           : "Your bills are plain bills with no tax. A salon without a GSTIN may not collect GST."}
       </Text>
+      <NumberInput label="Most a client may owe (₹)" description="Staff cannot put more than this on one client's dues. You can. Type 0 for no dues." value={s.duesLimitPaise / 100} isIntegerOnly min={0} max={100_000} onChange={(v) => set("duesLimitPaise", v * 100)} />
+      <NumberInput label="Biggest discount staff may give (%)" description="For more, staff must ask you." value={s.staffDiscountLimitPercent} isIntegerOnly min={0} max={100} onChange={(v) => set("staffDiscountLimitPercent", v)} />
       <TextInput label="UPI ID for payment links" value={s.upiVpa} onChange={(v) => set("upiVpa", v)} placeholder="salonname@okbank" isOptional />
       <TextInput label="Google review link" type="url" value={s.googleReviewUrl} onChange={(v) => set("googleReviewUrl", v)} description="Every client who rates a visit gets this link." isOptional />
       <TextInput label="Follow-up nudge offer" value={s.followUpOffer} onChange={(v) => set("followUpOffer", v)} description="Added to the one follow-up nudge, 7 days after the first." isOptional />

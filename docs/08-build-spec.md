@@ -1,6 +1,12 @@
 # GlowDesk build spec
 
-> **Status, 29 December 2026:** the safety fixes that need no database change are done. Where this file says what the code does "today", it means the code before those fixes; the [README](../README.md) says what is built now. Features that need new tables are not built yet.
+> **Status, 29 December 2026:** the safety fixes that need no database change are done. Where this file says what the code does "today", it means the code before those fixes; the [README](../README.md) says what is built now. Features that need new tables are built on branch `next`:
+>
+> | Feature | State | Migration |
+> |---|---|---|
+> | 3. Checkout that matches the counter | Finished on branch `next` | Needs `0002_checkout_payments.sql` |
+>
+> The other features are not built yet.
 
 This file turns [07 deep research](07-deep-research.md) into work. It was written on 2026-12-29 from reading the code, not the README. Figures marked **(estimate)** are our own choice and should be tuned in the pilot. Money is stored in integer paise. Times are IST. Every new table carries `org_id`.
 
@@ -35,7 +41,7 @@ On 2026-12-29 these parts went out ahead of the features below. The table above 
 | 1, 2 | 5% with a valid GSTIN, no tax and the heading "Bill" without one. `src/domain/gst.ts` decides. The owner cannot pick a rate | The "registered" setting, SAC code, CGST and SGST lines, bill numbers, turnover meter |
 | 3 | Nothing. GST is still added on top of menu prices, so a registered shop bills a ₹180 haircut at ₹189 | "Menu prices include GST", in feature 1 |
 | 5 | A stale chair hides the time and shows "Ask at the shop". "Stale" uses only the time in the chair | Barbers present, undo, skip, pause |
-| 6 | UPI QR for the exact amount first. The bill is saved when staff tap **Received** | `awaiting_payment` status, split payment, dues. A package or membership sale by UPI has no QR step yet |
+| 6 | UPI QR for the exact amount first. The bill is saved when staff tap **Received** | Nothing: the rest is in feature 3, on branch `next` |
 | 11 | No screen says "sent" for a simulated message. Recovered rupees show only for the demo salon, labelled as demo data | "Today's messages" with **Sent**, in feature 7 |
 | 12 | The 4-star rule is gone. New rows leave `reviews.route` empty | Asking 2 hours after the bill |
 | 13 | Consent channel is "staff" when staff add the client. A public form never changes a saved name, and the ticket and booking pages no longer show the name | Keeping the different name as a note |
@@ -103,6 +109,8 @@ Build in this order. Each one is a full slice: domain rule, store, API, screen a
 - **Void:** owner only, with a reason. It keeps the row and number, reverses payments, dues, sessions, wallet and commission, and shows in day close. Bills are never deleted or edited.
 
 **Data.** New `payments` (`visit_id` nullable, `customer_id`, `kind` bill, plan_sale or due, `method`, `amount`, `upi_ref_last4`, `received_by`, `received_at`, `voided_at`). New `dues_ledger` (`customer_id`, `visit_id` nullable, signed `amount`, `reason` opening, bill, payment or write_off). `visits`: `manual_discount`, `tip`, `tip_stylist_id`, `created_by`, `voided_by`, `voided_at`, `void_reason`. `visit_lines`: `stylist_id` nullable. `orgs`: `dues_limit_paise`, `staff_discount_limit_percent`. Copy old bills into `payments` once. **Screens.** Checkout dialog: total, quick methods, "Split", "Add to dues", UPI QR sheet. Client page: dues and history.
+
+**As built.** Two things differ from the text above. Old bills are not copied into `payments`: no migration rewrites data, so the code reads them from `visits.payment_method`. The main path still shows the QR first and saves on **Received**; "Not paid yet: save and wait" is the second choice, so a client who changes their mind does not use up a bill number. Added: `visits.tip_method` (a cash tip goes straight to the barber and never enters the drawer), `saved_actions` (a second tap saves nothing), cancel for an unused package sale and for a due payment, and "The shop owes" when a cancelled bill's due was already paid.
 
 **Acceptance checks.**
 1. ₹500 as ₹200 cash plus ₹300 UPI stores two payments that add up to 50000 paise.

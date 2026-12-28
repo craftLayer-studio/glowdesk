@@ -100,10 +100,18 @@ On Workers the app opens a node-postgres pool over `HYPERDRIVE` per request and 
 | Live ticket with queue position (after joining) | `/q/<qr>/t/<ticket>` |
 | Booking page with cancel and opt-out | `/q/<qr>/b/<booking>` |
 | Staff sign-in (phone + OTP, code shown on screen in demo) | `/login`: owner 98260 00001, reception 98260 00002 |
-| Front desk: live queue, today's diary, checkout, clients CRM, sell packages | `/staff` |
+| Front desk: live queue, today's diary, checkout, clients CRM, dues, sell packages | `/staff` |
 | Owner: dashboard, rebooking nudges, menu, stylists, packages, WhatsApp outbox, settings | `/owner` |
 | Printable QR standees | `/owner/qr` |
 | Rate a visit (link shown after each bill) | `/r/<token>` |
+
+**Try the checkout.** Sign in as the owner (98260 00001), open `/staff` and tap **Checkout** on the client in the chair.
+
+1. Split: choose **Split**, type ₹100 in Cash, tap **Rest** next to UPI, then **Show UPI QR** and **Received**. The demo UPI ID is made up: do not pay.
+2. Wait for UPI: on the QR screen tap **Not paid yet: save and wait**. The bill stays in "Waiting for UPI" on the desk until you tap **Finish**.
+3. Dues: tap **Pay later: put it on dues**. Then open **Clients**, tap the line that says who owes money, open a client, and take a payment, write it off, or send a reminder from your own WhatsApp.
+4. Discount, tip, another barber: open the line above the total. Reception (98260 00002) can give 10% at most.
+5. Cancel a bill: in the client's visit history tap **Cancel** and type why. Only the owner sees this button.
 
 ## Built vs planned
 
@@ -116,7 +124,10 @@ On Workers the app opens a node-postgres pool over `HYPERDRIVE` per request and 
 | 5 Client CRM: history, spend, favourite stylist, notes | Built |
 | 6 WhatsApp confirmations and 24 h / 2 h reminders | Built (simulated outbox) |
 | 7 Service-cycle rebooking nudges, follow-up, 2/month cap, recovered revenue | Built (simulated outbox; recovered revenue is demo data only until messages are really sent) |
-| 8 Billing with cash/UPI/card/wallet; UPI QR first, saved when staff tap "Received" | Built (one method per bill; no split tender) |
+| 8 Billing with cash/UPI/card/wallet; UPI QR first, paid when staff tap "Received" | Built. One bill takes up to 4 payments. A bill can also wait for its UPI money; it is not revenue until somebody confirms it |
+| 8c Dues (udhaar): limit per client, oldest cleared first, write-off with a reason, WhatsApp reminder a person sends | Built |
+| 8d Discount at the counter (staff limit), tip for one barber, another barber per service | Built. The tip is not part of the bill |
+| 8e Cancel a bill or an unused package sale, owner only, with a reason | Built. The bill and its number stay. The app moves no money: the owner hands it back |
 | 8a GST: 5% and "Tax invoice" with a valid GSTIN, no tax and "Bill" without one | Built (added on top of menu prices) |
 | 8b Menu prices that include GST, CGST/SGST split, yearly bill numbers | Planned ([08](docs/08-build-spec.md), feature 1) |
 | 9 Stylist commission rules (percent/flat, service override, package sales), daily report | Built |

@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { appUrl } from "./config";
 import { StoreError } from "./store/errors";
+import type { Actor } from "./store/guard";
 
 export const SESSION_COOKIE = "gd_session";
 const MAX_AGE_S = 12 * 3600;
@@ -62,6 +63,9 @@ export async function requireRole(role: "staff" | "owner"): Promise<Session> {
   if (role === "owner" && s.role !== "owner") throw new StoreError("Only the owner can do this", 403);
   return s;
 }
+
+/** Who acts, for the store: from the signed cookie only. */
+export const actorOf = (s: Session): Actor => ({ userId: s.userId, role: s.role });
 
 export async function setSessionCookie(s: Omit<Session, "exp">) {
   const jar = await cookies();

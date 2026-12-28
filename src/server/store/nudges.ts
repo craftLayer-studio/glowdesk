@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { DAY_MS, planNudges, nudgeMessage, type LastServiceVisit } from "@/domain";
 import type { DB } from "../db/client";
 import { appointments, customers, orgs, outbox, rebookNudges, services, stylists, visitLines, visits } from "../db/schema";
@@ -14,7 +14,7 @@ async function lastServiceVisits(db: DB, orgId: string): Promise<(LastServiceVis
     .from(visitLines)
     .innerJoin(visits, eq(visits.id, visitLines.visitId))
     .innerJoin(services, eq(services.id, visitLines.serviceId))
-    .where(and(eq(visitLines.orgId, orgId), sql`${services.cycleDays} > 0`))
+    .where(and(eq(visitLines.orgId, orgId), ne(visits.status, "void"), sql`${services.cycleDays} > 0`))
     .orderBy(desc(visits.createdAt));
   const seen = new Set<string>();
   const out: (LastServiceVisit & { stylistId: string })[] = [];

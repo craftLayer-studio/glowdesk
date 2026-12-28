@@ -1,4 +1,5 @@
-import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 const id = () => text("id").primaryKey();
 const orgId = () => text("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" });
@@ -20,6 +21,10 @@ export const orgs = pgTable("orgs", {
   upiVpa: text("upi_vpa").notNull().default(""),
   googleReviewUrl: text("google_review_url").notNull().default(""),
   followUpOffer: text("follow_up_offer").notNull().default(""),
+  /** The most one client may owe before the owner has to agree. */
+  duesLimitPaise: integer("dues_limit_paise").notNull().default(200_000),
+  /** The biggest discount staff may type without the owner. */
+  staffDiscountLimitPercent: integer("staff_discount_limit_percent").notNull().default(10),
   /** Unguessable token printed in the reception/mirror QR. */
   qrToken: text("qr_token").notNull(),
   isDemo: boolean("is_demo").notNull().default(false),
@@ -141,10 +146,30 @@ export const visits = pgTable("visits", {
   total: integer("total").notNull(),
   commission: integer("commission").notNull(),
   serviceMinutes: integer("service_minutes").notNull(),
+  /** The biggest part. The real money is in `payments`; bills saved before that table have only this. */
   paymentMethod: text("payment_method", { enum: ["cash", "upi", "card", "wallet"] }).notNull(),
   billNo: integer("bill_no").notNull(),
+  /** `awaiting_payment`: a UPI amount is not confirmed yet, so the bill is not revenue. */
+  status: text("status", { enum: ["awaiting_payment", "paid", "void"] }).notNull().default("paid"),
+  /** Empty on bills saved before this column: use `created_at`. */
+  paidAt: ts("paid_at"),
+  /** The part of `discount` that somebody typed at the counter. */
+  manualDiscount: integer("manual_discount").notNull().default(0),
+  /** Never part of `total`: no tax and no shop revenue. */
+  tip: integer("tip").notNull().default(0),
+  /** How the tip came. A cash tip goes straight to the barber and never enters the drawer. */
+  tipMethod: text("tip_method", { enum: ["cash", "upi", "card"] }),
+  tipStylistId: text("tip_stylist_id").references(() => stylists.id),
+  createdBy: text("created_by").references(() => users.id),
+  voidedAt: ts("voided_at"),
+  voidedBy: text("voided_by").references(() => users.id),
+  voidReason: text("void_reason").notNull().default(""),
   createdAt: createdAt(),
-}, (t) => [index("visits_org_created_idx").on(t.orgId, t.createdAt), index("visits_customer_idx").on(t.orgId, t.customerId)]);
+}, (t) => [
+  index("visits_org_created_idx").on(t.orgId, t.createdAt),
+  index("visits_customer_idx").on(t.orgId, t.customerId),
+  index("visits_awaiting_idx").on(t.orgId).where(sql`status = 'awaiting_payment'`),
+]);
 
 export const visitLines = pgTable("visit_lines", {
   id: id(),
@@ -156,6 +181,8 @@ export const visitLines = pgTable("visit_lines", {
   discount: integer("discount").notNull(),
   net: integer("net").notNull(),
   customerPackageId: text("customer_package_id"),
+  /** Null: the barber of the bill. */
+  stylistId: text("stylist_id").references(() => stylists.id),
   commission: integer("commission").notNull(),
 }, (t) => [index("visit_lines_visit_idx").on(t.orgId, t.visitId)]);
 
@@ -194,6 +221,9 @@ export const customerPackages = pgTable("customer_packages", {
   pricePaise: integer("price_paise").notNull(),
   commission: integer("commission").notNull().default(0),
   paymentMethod: text("payment_method").notNull(),
+  voidedAt: ts("voided_at"),
+  voidedBy: text("voided_by").references(() => users.id),
+  voidReason: text("void_reason").notNull().default(""),
   createdAt: createdAt(),
 }, (t) => [index("cust_pkg_idx").on(t.orgId, t.customerId)]);
 
@@ -209,8 +239,62 @@ export const memberships = pgTable("memberships", {
   pricePaise: integer("price_paise").notNull(),
   commission: integer("commission").notNull().default(0),
   paymentMethod: text("payment_method").notNull(),
+  voidedAt: ts("voided_at"),
+  voidedBy: text("voided_by").references(() => users.id),
+  voidReason: text("void_reason").notNull().default(""),
   createdAt: createdAt(),
 }, (t) => [index("memberships_idx").on(t.orgId, t.customerId)]);
+
+/**
+ * Money in, one row per method. Rows are added, never edited: a mistake is marked with `voided_at`.
+ * A row without `received_at` is UPI money that nobody has confirmed. It counts nowhere.
+ * A negative amount is money given back to the client.
+ */
+export const payments = pgTable("payments", {
+  id: id(),
+  orgId: orgId(),
+  customerId: text("customer_id").notNull().references(() => customers.id),
+  kind: text("kind", { enum: ["bill", "plan_sale", "due"] }).notNull(),
+  method: text("method", { enum: ["cash", "upi", "card", "wallet"] }).notNull(),
+  amount: integer("amount").notNull(),
+  visitId: text("visit_id").references(() => visits.id),
+  /** The package that was sold, for `plan_sale`. */
+  customerPackageId: text("customer_package_id").references(() => customerPackages.id),
+  /** The membership that was sold, for `plan_sale`. For method `wallet`, the membership that paid. */
+  membershipId: text("membership_id").references(() => memberships.id),
+  upiRefLast4: text("upi_ref_last4").notNull().default(""),
+  receivedBy: text("received_by").references(() => users.id),
+  receivedAt: ts("received_at"),
+  voidedAt: ts("voided_at"),
+  createdAt: createdAt(),
+}, (t) => [
+  index("payments_org_received_idx").on(t.orgId, t.receivedAt),
+  index("payments_visit_idx").on(t.orgId, t.visitId),
+  index("payments_customer_idx").on(t.orgId, t.customerId),
+]);
+
+/** The udhaar book. The sum per client is what the client owes. Rows are only added. */
+export const duesLedger = pgTable("dues_ledger", {
+  id: id(),
+  orgId: orgId(),
+  customerId: text("customer_id").notNull().references(() => customers.id),
+  visitId: text("visit_id").references(() => visits.id),
+  paymentId: text("payment_id").references(() => payments.id),
+  /** Plus: the client owes more. Minus: the client owes less. */
+  amount: integer("amount").notNull(),
+  reason: text("reason", { enum: ["opening", "bill", "payment", "write_off", "void"] }).notNull(),
+  note: text("note").notNull().default(""),
+  createdBy: text("created_by").references(() => users.id),
+  createdAt: createdAt(),
+}, (t) => [index("dues_customer_idx").on(t.orgId, t.customerId)]);
+
+/** What a money action answered, by the key its screen made. A second tap or a retry gets the same answer and saves nothing. */
+export const savedActions = pgTable("saved_actions", {
+  orgId: orgId(),
+  key: text("key").notNull(),
+  result: jsonb("result").notNull(),
+  createdAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.orgId, t.key] })]);
 
 /** Simulated messaging: every WhatsApp/SMS the app would send lands here. */
 export const outbox = pgTable("outbox", {

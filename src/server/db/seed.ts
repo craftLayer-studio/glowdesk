@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { DAY_MS, MINUTE_MS, NOTICE_VERSION, istDate, istDateTime, priceVisit, serviceGstPercent, startOfDayIST } from "@/domain";
 import type { DB } from "./client";
 import * as t from "./schema";
+import { seedPayments } from "./seed-money";
 import { newId, newToken } from "../store/ids";
 import { DEMO } from "../demo";
 
@@ -144,9 +145,14 @@ export async function seedDemo(db: DB, nowMs = Date.now()) {
   // Packages and a membership already sold.
   const facialClient = clients.find((c) => c.routine.includes(S.facial))!;
   const goldClient = clients.find((c) => c.gender === "women" && c !== facialClient)!;
-  await db.insert(t.customerPackages).values({ id: newId(), orgId, customerId: facialClient.id, packageId: facialPack.id, sessionsLeft: 4, expiresAt: new Date(nowMs + 120 * DAY_MS), soldByStylistId: sneha.id, pricePaise: facialPack.pricePaise, commission: 60_000, paymentMethod: "upi", createdAt: new Date(nowMs - 20 * DAY_MS) });
+  const packId = newId();
+  await db.insert(t.customerPackages).values({ id: packId, orgId, customerId: facialClient.id, packageId: facialPack.id, sessionsLeft: 4, expiresAt: new Date(nowMs + 120 * DAY_MS), soldByStylistId: sneha.id, pricePaise: facialPack.pricePaise, commission: 60_000, paymentMethod: "upi", createdAt: new Date(nowMs - 20 * DAY_MS) });
   const goldId = newId();
   await db.insert(t.memberships).values({ id: goldId, orgId, customerId: goldClient.id, planId: gold.id, walletBalancePaise: 310_000, discountPercent: 10, expiresAt: new Date(nowMs + 300 * DAY_MS), soldByStylistId: priya.id, pricePaise: gold.pricePaise, commission: 25_000, paymentMethod: "card", createdAt: new Date(nowMs - 25 * DAY_MS) });
+  await db.insert(t.payments).values([
+    { id: newId(), orgId, customerId: facialClient.id, kind: "plan_sale", method: "upi", amount: facialPack.pricePaise, customerPackageId: packId, receivedAt: new Date(nowMs - 20 * DAY_MS), createdAt: new Date(nowMs - 20 * DAY_MS) },
+    { id: newId(), orgId, customerId: goldClient.id, kind: "plan_sale", method: "card", amount: gold.pricePaise, membershipId: goldId, receivedAt: new Date(nowMs - 25 * DAY_MS), createdAt: new Date(nowMs - 25 * DAY_MS) },
+  ]);
 
   // Visit history over the last ~100 days, each client roughly on their cycle.
   const visitRows: (typeof t.visits.$inferInsert)[] = [];
@@ -169,7 +175,6 @@ export async function seedDemo(db: DB, nowMs = Date.now()) {
         membership: isGold ? { id: goldId, discountPercent: 10, walletBalance: 1e9, expiresAt: nowMs + DAY_MS } : null,
         gstPercent: serviceGstPercent(DEMO_GSTIN),
         rule: { type: c.stylist.commissionType, serviceValue: c.stylist.commissionValue, packagePercent: c.stylist.packagePercent },
-        method: isGold ? "wallet" : "cash",
         now: at,
       });
       const id = newId();
@@ -188,6 +193,7 @@ export async function seedDemo(db: DB, nowMs = Date.now()) {
         serviceMinutes: c.routine.reduce((s, r) => s + r.durationMin, 0),
         paymentMethod: isGold ? "wallet" : pick(["cash", "upi", "upi", "upi", "card"] as const),
         billNo,
+        paidAt: new Date(at),
         createdAt: new Date(at),
       });
       for (const l of bill.lines) lineRows.push({ id: newId(), orgId, visitId: id, ...l });
@@ -198,6 +204,7 @@ export async function seedDemo(db: DB, nowMs = Date.now()) {
   visitRows.sort((a, b) => (a.createdAt as Date).getTime() - (b.createdAt as Date).getTime()).forEach((v, i) => (v.billNo = i + 1));
   for (let i = 0; i < visitRows.length; i += 200) await db.insert(t.visits).values(visitRows.slice(i, i + 200));
   for (let i = 0; i < lineRows.length; i += 300) await db.insert(t.visitLines).values(lineRows.slice(i, i + 300));
+  await seedPayments(db, orgId, visitRows, [clients[4].id, clients[17].id, clients[22].id], goldId);
 
   // Past nudges that brought clients back (recovered revenue), with their outbox messages.
   const recoveredClients = clients.filter((c) => c.marketing && (perClient.get(c.id)?.length ?? 0) >= 3).slice(0, 9);

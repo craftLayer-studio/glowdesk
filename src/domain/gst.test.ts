@@ -31,7 +31,6 @@ describe("GST on salon services", () => {
       packages: [],
       membership: null,
       rule: { type: "percent" as const, serviceValue: 30, packagePercent: 5 },
-      method: "cash" as const,
       now: 1,
     };
     expect(priceVisit({ ...visit, gstPercent: serviceGstPercent("") })).toMatchObject({ gst: 0, total: 30_000, commission: 9_000 });

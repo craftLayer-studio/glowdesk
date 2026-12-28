@@ -1,7 +1,7 @@
 import { getDb } from "@/server/db/client";
 import { handle, int, readBody, str, text } from "@/server/http";
 import { requireRole } from "@/server/session";
-import { settings, updateSettings } from "@/server/store";
+import { MAX_DUES_LIMIT_PAISE, settings, updateSettings } from "@/server/store";
 
 export async function GET() {
   return handle(async () => {
@@ -25,6 +25,8 @@ export async function POST(request: Request) {
       upiVpa: text(b, "upiVpa", 60),
       googleReviewUrl: text(b, "googleReviewUrl", 300),
       followUpOffer: text(b, "followUpOffer", 160),
+      duesLimitPaise: int(b, "duesLimitPaise", 0, MAX_DUES_LIMIT_PAISE),
+      staffDiscountLimitPercent: int(b, "staffDiscountLimitPercent", 0, 100),
     });
   });
 }

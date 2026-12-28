@@ -24,6 +24,7 @@ type Dash = {
   todayUtilisation: number;
   repeatRate: number;
   planSales: number;
+  dues: { clients: number; totalPaise: number };
   byStylist: { stylistId: string; name: string; visits: number; revenue: number; serviceCommission: number; salesCommission: number }[];
   nudges: { written: number; converted: number; recoveredPaise: number; marketingMessages: number };
   reviews: { requested: number; answered: number; average: number | null; feedback: { id: string; rating: number; comment: string; at: number }[] };
@@ -80,6 +81,7 @@ export function DashboardPanel() {
           <ProgressBar label="Repeat rate" isLabelHidden value={Math.round(data.repeatRate * 100)} variant="success" />
         </Kpi>
         <Kpi label="Packages and memberships sold" value={formatINR(data.planSales)} note="Prepaid, in this period" />
+        <Kpi label="Dues to collect" value={formatINR(data.dues.totalPaise)} note={data.dues.clients === 0 ? "Nobody owes you money" : `${data.dues.clients} client${data.dues.clients > 1 ? "s" : ""}. See who: Front desk, Clients`} />
         <Kpi label="Average rating" value={data.reviews.average === null ? "No ratings" : `${data.reviews.average} ★`} note={`${data.reviews.answered} of ${data.reviews.requested} answered`} />
       </Grid>
       <VStack gap={2}>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { averageRating, isRating } from "./review";
 import { currentConsent } from "./consent";
-import { chairUtilisation, repeatRate, revenueByStylist, type VisitFact } from "./dashboard";
+import { chairUtilisation, repeatRate, revenueByStylist, shareVisit, type VisitFact } from "./dashboard";
 import { checkOtp, makeOtp } from "./otp";
 import { upiLink } from "./upi";
 
@@ -37,6 +37,14 @@ describe("dashboard metrics", () => {
     const rows = revenueByStylist([v("a", "s1", 100, 1), v("b", "s2", 300, 1), v("c", "s1", 100, 1)]);
     expect(rows[0]).toEqual({ stylistId: "s2", visits: 1, revenue: 300, commission: 30 });
     expect(rows[1].visits).toBe(2);
+  });
+  it("shares a bill between its barbers without counting a rupee twice", () => {
+    const bill = { ...v("a", "s1", 105, 1), taxable: 100, commission: 30 };
+    const shares = shareVisit(bill, [{ stylistId: "s2", net: 25, commission: 8 }, { stylistId: "s2", net: 25, commission: 7 }]);
+    expect(shares.map((s) => [s.stylistId, s.total, s.commission])).toEqual([["s1", 53, 15], ["s2", 52, 15]]);
+    expect(revenueByStylist(shares).map((r) => r.visits)).toEqual([1, 1]);
+    expect(shareVisit({ ...bill, total: 0, taxable: 0 }, [{ stylistId: "s2", net: 0, commission: 8 }]).map((s) => s.total)).toEqual([0, 0]);
+    expect(shareVisit(bill, [])).toEqual([bill]);
   });
   it("computes repeat rate from all-time visits", () => {
     const all = [v("a", "s", 1, 1), v("a", "s", 1, 50), v("b", "s", 1, 50)];

@@ -1,6 +1,6 @@
 import { getDb } from "@/server/db/client";
-import { handle, oneOf, optStr, readBody, str } from "@/server/http";
-import { requireRole } from "@/server/session";
+import { handle, oneOf, optInt, optStr, readBody, str } from "@/server/http";
+import { actorOf, requireRole } from "@/server/session";
 import { sellPlan } from "@/server/store";
 
 export async function POST(request: Request) {
@@ -13,6 +13,8 @@ export async function POST(request: Request) {
       planId: str(b, "planId", 64),
       stylistId: optStr(b, "stylistId", 64),
       method: oneOf(b, "method", ["cash", "upi", "card"] as const),
-    });
+      receivedPaise: optInt(b, "receivedPaise") ?? undefined,
+      requestKey: str(b, "requestKey", 64),
+    }, new Date(), actorOf(s));
   });
 }

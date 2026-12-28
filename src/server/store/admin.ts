@@ -22,7 +22,11 @@ export interface SettingsInput {
   upiVpa: string;
   googleReviewUrl: string;
   followUpOffer: string;
+  duesLimitPaise?: number;
+  staffDiscountLimitPercent?: number;
 }
+
+export const MAX_DUES_LIMIT_PAISE = 10_000_000;
 
 export async function updateSettings(db: DB, orgId: string, s: SettingsInput) {
   if (s.chairs < 1 || s.chairs > 50) throw new StoreError("Chairs must be 1 to 50");
@@ -31,6 +35,8 @@ export async function updateSettings(db: DB, orgId: string, s: SettingsInput) {
   if (gstin && !isValidGstin(gstin)) throw new StoreError("This GSTIN is not valid. Check all 15 characters, or leave it empty if your salon is not registered for GST");
   if (s.googleReviewUrl && !/^https:\/\//.test(s.googleReviewUrl)) throw new StoreError("Google review link must start with https://");
   if (s.upiVpa && !/^[\w.-]{2,}@[\w.-]{2,}$/.test(s.upiVpa)) throw new StoreError("UPI ID looks wrong (name@bank)");
+  if (s.duesLimitPaise !== undefined && (!Number.isInteger(s.duesLimitPaise) || s.duesLimitPaise < 0 || s.duesLimitPaise > MAX_DUES_LIMIT_PAISE)) throw new StoreError("The dues limit must be ₹0 to ₹1,00,000");
+  if (s.staffDiscountLimitPercent !== undefined && (!Number.isInteger(s.staffDiscountLimitPercent) || s.staffDiscountLimitPercent < 0 || s.staffDiscountLimitPercent > 100)) throw new StoreError("The staff discount limit must be 0 to 100%");
   await db.update(orgs).set({ ...s, gstin }).where(eq(orgs.id, orgId));
   return { ok: true };
 }

@@ -22,6 +22,19 @@ export function percentOf(amount: Paise, percent: number): Paise {
   return Math.round((amount * percent) / 100);
 }
 
+/** Share `amount` by weight. The parts always add up to `amount`; the last paise go to the largest remainders. */
+export function splitPaise(amount: Paise, weights: readonly number[]): Paise[] {
+  assertPaise(amount);
+  const sum = weights.reduce((a, b) => a + b, 0);
+  if (sum <= 0) return weights.map((_, i) => (i === 0 ? amount : 0));
+  const exact = weights.map((w) => (amount * w) / sum);
+  const parts = exact.map(Math.floor);
+  const left = amount - parts.reduce((a, b) => a + b, 0);
+  const byRemainder = exact.map((e, i) => ({ i, r: e - Math.floor(e) })).sort((a, b) => b.r - a.r || a.i - b.i);
+  const extra = new Set(byRemainder.slice(0, left).map((x) => x.i));
+  return parts.map((p, i) => p + (extra.has(i) ? 1 : 0));
+}
+
 /** Format paise as Indian rupees, e.g. 123456 -> "₹1,234.56", 50000 -> "₹500". */
 export function formatINR(amount: Paise): string {
   const negative = amount < 0;

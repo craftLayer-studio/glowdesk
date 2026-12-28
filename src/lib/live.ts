@@ -71,6 +71,14 @@ export function useNow(clockOffset = 0, intervalMs = 1000): number {
   return now + clockOffset;
 }
 
+/** One key per open form. Sent with every money action, so a double tap or a retry never saves twice. */
+export function newRequestKey(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** `ApiError.status` when the request never got an answer. The server may or may not have saved it. */
+export const NO_CONNECTION = 0;
+
 /** A refused request: the server's message plus its HTTP status. */
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -83,6 +91,8 @@ export async function postJson<T>(url: string, body: unknown = {}): Promise<T> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+  }).catch(() => {
+    throw new ApiError("No connection. Check the internet and tap again", NO_CONNECTION);
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(typeof json.error === "string" ? json.error : "Request failed", res.status);

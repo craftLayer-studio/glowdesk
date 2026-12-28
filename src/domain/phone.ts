@@ -15,8 +15,17 @@ export function toE164India(input: string): string | null {
   return `+91${local}`;
 }
 
+/** `customers.phone` of a client saved without a number: this prefix and the client id. Never shown, never messaged. */
+export const NO_PHONE_PREFIX = "none:";
+
+/** False for a client saved with only a name. Such a client cannot have dues or get messages. */
+export function hasPhone(phone: string): boolean {
+  return phone.startsWith("+");
+}
+
 /** "+919876543210" -> "+91 98765 43210". */
 export function formatPhone(e164: string): string {
+  if (e164.startsWith(NO_PHONE_PREFIX)) return "No phone";
   if (!/^\+91\d{10}$/.test(e164)) return e164;
   return `+91 ${e164.slice(3, 8)} ${e164.slice(8)}`;
 }

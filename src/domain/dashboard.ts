@@ -40,6 +40,27 @@ export function revenueByStylist(visits: readonly VisitFact[]): StylistRevenue[]
   return [...map.values()].sort((a, b) => b.revenue - a.revenue);
 }
 
+/** A line of a bill that another barber did, not the main one. */
+export interface HelperLine {
+  stylistId: string;
+  net: Paise;
+  commission: Paise;
+}
+
+/** Split one bill between the barbers who worked on it. Revenue is shared by the value of the lines; nothing is counted twice. */
+export function shareVisit(visit: VisitFact, helpers: readonly HelperLine[]): VisitFact[] {
+  const shares = new Map<string, VisitFact>();
+  for (const h of helpers) {
+    if (h.stylistId === visit.stylistId) continue;
+    const cur = shares.get(h.stylistId) ?? { ...visit, stylistId: h.stylistId, total: 0, taxable: 0, commission: 0 };
+    const total = visit.taxable > 0 ? Math.round((visit.total * h.net) / visit.taxable) : 0;
+    shares.set(h.stylistId, { ...cur, total: cur.total + total, taxable: cur.taxable + h.net, commission: cur.commission + h.commission });
+  }
+  const others = [...shares.values()];
+  const sum = (key: "total" | "taxable" | "commission") => others.reduce((s, o) => s + o[key], 0);
+  return [{ ...visit, total: visit.total - sum("total"), taxable: visit.taxable - sum("taxable"), commission: visit.commission - sum("commission") }, ...others];
+}
+
 /**
  * Repeat rate: of the clients who visited in the period, the share who have
  * at least one earlier visit (before the period or earlier in it).

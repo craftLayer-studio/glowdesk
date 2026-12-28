@@ -13,13 +13,17 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Table, pixel } from "@astryxdesign/core/Table";
 import { formatPhone, formatTimeIST } from "@/domain";
 import { postJson, useLive } from "@/lib/live";
+import { AwaitingBills, type AwaitingBill } from "./AwaitingBills";
 import { CheckoutDialog, type CheckoutTarget } from "./CheckoutDialog";
 import { ClientsPanel } from "./ClientsPanel";
 import { NewClientDialog } from "./NewClientDialog";
 
 export interface Floor {
   now: number;
+  role: "owner" | "staff";
   salon: { name: string; qrToken: string; isDemo: boolean };
+  /** Bills whose UPI money is not confirmed yet. */
+  awaiting: AwaitingBill[];
   queue: {
     id: string;
     ticketNo: number;
@@ -107,6 +111,7 @@ export function StaffApp() {
         <Card><VStack gap={1}><Text type="supporting" color="secondary">Stylists on floor</Text><Heading level={2}>{data.stylists.length}</Heading></VStack></Card>
       </Grid>
       {msg && <Banner status="error" title={msg} isDismissable onDismiss={() => setMsg(undefined)} />}
+      <AwaitingBills bills={data.awaiting} isDemo={data.salon.isDemo} isOwner={data.role === "owner"} onChanged={refresh} />
       <TabList value={tab} onChange={setTab} hasDivider>
         <Tab value="queue" label={`Walk-in queue (${data.queue.length})`} />
         <Tab value="diary" label={`Today's bookings (${data.appointments.length})`} />
@@ -198,6 +203,7 @@ export function StaffApp() {
         services={data.services}
         stylists={data.stylists}
         isDemo={data.salon.isDemo}
+        isOwner={data.role === "owner"}
         onClose={(changed) => {
           setCheckout(null);
           if (changed) refresh();
