@@ -1,5 +1,5 @@
 /** Version of the privacy notice shown at capture. Bump when the notice text changes. */
-export const NOTICE_VERSION = "2026-11-v1";
+export const NOTICE_VERSION = "2026-12-v2";
 
 export const CONSENT_PURPOSES = ["service_updates", "marketing"] as const;
 export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
@@ -27,4 +27,4 @@ export function currentConsent(events: readonly ConsentEvent[]): Record<ConsentP
 }
 
 export const NOTICE_TEXT =
-  "We use your name and phone number to manage your queue place, booking and bill. If you tick offers and reminders, we will also send WhatsApp messages when you are due for your next service and occasional offers (at most 2 a month). You can opt out at any time by replying STOP or from your ticket page. We never sell your data.";
+  "We use your name and phone number to manage your queue place, booking and bill. If you tick offers and reminders, we will also send WhatsApp messages when you are due for your next service and occasional offers (at most 2 a month). You can opt out at any time from your ticket or booking page, or by telling reception. We never sell your data.";

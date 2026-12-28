@@ -24,7 +24,7 @@ export function ConsentFields(props: {
       />
       <CheckboxInput
         label="Send me rebooking reminders and offers"
-        description="Optional. At most 2 messages a month. Reply STOP any time."
+        description="Optional. At most 2 messages a month. Turn them off any time on your ticket or booking page."
         value={props.marketing}
         onChange={props.onMarketing}
         isOptional

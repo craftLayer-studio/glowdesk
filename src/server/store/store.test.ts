@@ -12,6 +12,7 @@ import {
   dashboard,
   floor,
   joinQueue,
+  staffAddWalkIn,
   moveQueue,
   previewCheckout,
   publicSalon,
@@ -70,9 +71,10 @@ describe("walk-in queue", () => {
     expect(consents.map((r) => r.purpose).sort()).toEqual(["marketing", "service_updates"]);
     const msgs = await db.select().from(t.outbox).where(eq(t.outbox.customerId, c.id));
     expect(msgs[0].template).toBe("queue_joined");
-    // Joining twice returns the same ticket.
-    const again = await joinQueue(db, DEMO.qrToken, { name: "Farah Khan", phone: "9000011111", serviceId: s.services[0].id, consentServiceUpdates: true, consentMarketing: false });
-    expect(again).toEqual({ ticketToken, existing: true });
+    // Typing a phone that is already in line never hands out its ticket. Reception does get it.
+    const again = { name: "Farah Khan", phone: "9000011111", serviceId: s.services[0].id, consentServiceUpdates: true, consentMarketing: false };
+    await expect(joinQueue(db, DEMO.qrToken, again)).rejects.toMatchObject({ status: 409, message: expect.stringContaining("already in line") });
+    expect(await staffAddWalkIn(db, orgId, again)).toEqual({ ticketToken, existing: true });
     // Opt-out works from the ticket link.
     await optOutByToken(db, DEMO.qrToken, ticketToken);
     expect((await ticketStatus(db, DEMO.qrToken, ticketToken)).marketingOptIn).toBe(false);

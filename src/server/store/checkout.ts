@@ -115,6 +115,8 @@ function requireUpiReceived(input: CheckoutInput, total: number) {
 export async function checkout(db: DB, orgId: string, input: CheckoutInput, now = new Date()) {
   return wrapBillError(() =>
     db.transaction(async (tx) => {
+      // One checkout at a time per salon: a second tap sees the closed visit, and bill numbers and prepaid balances stay right.
+      await tx.select({ id: orgs.id }).from(orgs).where(eq(orgs.id, orgId)).for("no key update");
       const { org, customer, stylist, bill, membership, serviceMinutes } = await loadContext(tx, orgId, input, now);
       requireUpiReceived(input, bill.total);
       const document = billDocument(org);

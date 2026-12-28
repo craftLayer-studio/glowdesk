@@ -71,6 +71,13 @@ export function useNow(clockOffset = 0, intervalMs = 1000): number {
   return now + clockOffset;
 }
 
+/** A refused request: the server's message plus its HTTP status. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 export async function postJson<T>(url: string, body: unknown = {}): Promise<T> {
   const res = await fetch(url, {
     method: "POST",
@@ -78,7 +85,7 @@ export async function postJson<T>(url: string, body: unknown = {}): Promise<T> {
     body: JSON.stringify(body),
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(typeof json.error === "string" ? json.error : "Request failed");
+  if (!res.ok) throw new ApiError(typeof json.error === "string" ? json.error : "Request failed", res.status);
   return json as T;
 }
 

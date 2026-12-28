@@ -15,7 +15,8 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Table } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { formatINR, formatMinuteOfDay, formatTimeIST, istDate } from "@/domain";
-import { postJson, useLive } from "@/lib/live";
+import { ApiError, postJson, useLive } from "@/lib/live";
+import { savedTicket, saveTicket } from "@/lib/ticket";
 import { ConsentFields } from "./ConsentFields";
 import { SalonTitle } from "./Brand";
 
@@ -99,8 +100,12 @@ export function CustomerApp({ qr }: { qr: string }) {
         consentServiceUpdates: serviceUpdates,
         consentMarketing: marketing,
       });
+      saveTicket(qr, phone, res.ticketToken);
       router.push(`/q/${qr}/t/${res.ticketToken}`);
     } catch (e) {
+      // Already in line, and this is the phone that joined: open the ticket it kept.
+      const saved = e instanceof ApiError && e.status === 409 ? savedTicket(qr, phone) : null;
+      if (saved) return router.push(`/q/${qr}/t/${saved}`);
       setError((e as Error).message);
       setBusy(false);
     }

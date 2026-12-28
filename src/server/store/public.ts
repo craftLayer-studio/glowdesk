@@ -17,7 +17,7 @@ import type { Conn, DB } from "../db/client";
 import { appointments, customers, membershipPlans, orgs, packages, queueEntries, reviews, services, stylists } from "../db/schema";
 import { messaging } from "../adapters/messaging";
 import { appUrl } from "../config";
-import { consentFor, cleanName, recordConsent, requirePhone, upsertCustomer } from "./customers";
+import { consentFor, consentHistory, cleanName, recordConsent, requirePhone, upsertCustomer } from "./customers";
 import { notFound, StoreError } from "./errors";
 import { newId, newToken } from "./ids";
 
@@ -108,13 +108,17 @@ async function captureClient(conn: Conn, orgId: string, input: { name: string; p
   const customer = await upsertCustomer(conn, orgId, requirePhone(input.phone), cleanName(input.name), channel);
   const prior = (await consentFor(conn, orgId, [customer.id])).get(customer.id)!;
   if (!prior.service_updates) await recordConsent(conn, orgId, customer.id, "service_updates", true, channel, now);
-  if (input.consentMarketing && !prior.marketing) await recordConsent(conn, orgId, customer.id, "marketing", true, channel, now);
+  // A public form cannot prove who typed the phone, so it never brings back offers that the client turned off.
+  const mayOptIn = channel === "staff" || !(await consentHistory(conn, orgId, customer.id)).some((r) => r.purpose === "marketing");
+  if (input.consentMarketing && !prior.marketing && mayOptIn) await recordConsent(conn, orgId, customer.id, "marketing", true, channel, now);
   return customer;
 }
 
 export async function joinQueue(db: DB, qrToken: string, input: JoinInput, now = new Date(), channel: ConsentChannel = "qr") {
   return db.transaction(async (tx) => {
     const org = await orgByQrToken(tx, qrToken);
+    // One join at a time per salon, so two clients never get the same ticket number.
+    await tx.select({ id: orgs.id }).from(orgs).where(eq(orgs.id, org.id)).for("no key update");
     const service = await serviceInOrg(tx, org.id, input.serviceId);
     if (input.preferredStylistId) await stylistInOrg(tx, org.id, input.preferredStylistId);
     const customer = await captureClient(tx, org.id, input, now, channel);
@@ -122,7 +126,11 @@ export async function joinQueue(db: DB, qrToken: string, input: JoinInput, now =
       .select()
       .from(queueEntries)
       .where(and(eq(queueEntries.orgId, org.id), eq(queueEntries.customerId, customer.id), inArray(queueEntries.status, ["waiting", "in_chair"])));
-    if (already) return { ticketToken: already.publicToken, existing: true };
+    if (already) {
+      // The ticket link can cancel the place, so it is never given to someone who only typed the phone.
+      if (channel !== "staff") throw new StoreError("This number is already in line. Open your ticket on the phone you joined with, or ask at reception.", 409);
+      return { ticketToken: already.publicToken, existing: true };
+    }
     const dayStart = new Date(startOfDayIST(now.getTime()));
     const [{ n }] = await tx
       .select({ n: sql<number>`count(*)::int` })

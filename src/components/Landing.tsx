@@ -52,7 +52,7 @@ export function Landing({ demoQr }: { demoQr: string }) {
                   Fill every chair, bring every client back
                 </Heading>
                 <Text type="body" color="secondary" justify="center" textWrap="balance">
-                  A QR at reception for the walk-in queue and bookings. A WhatsApp nudge when each client is due for their next haircut. A dashboard that shows the rupees those nudges brought back.
+                  A QR at reception for the walk-in queue and bookings. A WhatsApp nudge written for each client who is due for the next haircut. One dashboard for chairs, revenue and commission.
                 </Text>
               </VStack>
               <HStack gap={3} wrap="wrap" hAlign="center">

@@ -13,6 +13,7 @@ import {
   floor,
   joinQueue,
   moveQueue,
+  optOutByToken,
   publicReview,
   publicSalon,
   runNudges,
@@ -97,6 +98,16 @@ describe("consent record and saved name", () => {
     const { bookingToken } = await bookAppointment(db, DEMO.qrToken, { ...join("Another Name", "9000020004"), stylistId, startAt });
     expect((await client("+919000020004")).name).toBe("Farida Sheikh");
     expect(JSON.stringify(await bookingStatus(db, DEMO.qrToken, bookingToken))).not.toContain("Farida");
+  });
+
+  it("never lets a public form turn offers back on after the client turned them off", async () => {
+    const { ticketToken } = await joinQueue(db, DEMO.qrToken, join("Opted Out", "9000020005"));
+    await optOutByToken(db, DEMO.qrToken, ticketToken);
+    await db.update(t.queueEntries).set({ status: "left" }).where(eq(t.queueEntries.publicToken, ticketToken));
+    const next = await joinQueue(db, DEMO.qrToken, join("Opted Out", "9000020005"));
+    expect((await ticketStatus(db, DEMO.qrToken, next.ticketToken)).marketingOptIn).toBe(false);
+    await staffAddWalkIn(db, orgId, join("Opted Out", "9000020005"));
+    expect((await ticketStatus(db, DEMO.qrToken, next.ticketToken)).marketingOptIn).toBe(true);
   });
 
   it("still lets staff correct a name", async () => {
