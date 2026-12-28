@@ -3,13 +3,15 @@ import {
   availableSlots,
   checkBooking,
   formatIST,
+  isRating,
   istDate,
   MINUTE_MS,
   queuePosition,
-  routeReview,
   serviceGstPercent,
   startOfDayIST,
   waitingOrder,
+  type ConsentChannel,
+  type QueueItem,
 } from "@/domain";
 import type { Conn, DB } from "../db/client";
 import { appointments, customers, membershipPlans, orgs, packages, queueEntries, reviews, services, stylists } from "../db/schema";
@@ -52,12 +54,12 @@ export async function openQueue(conn: Conn, orgId: string) {
     .orderBy(asc(queueEntries.joinedAt));
 }
 
-function queueItems(rows: Awaited<ReturnType<typeof openQueue>>) {
-  return rows.map((r) => ({ id: r.entry.id, status: r.entry.status, joinedAt: r.entry.joinedAt.getTime(), durationMin: r.durationMin }));
+export function queueItems(rows: Awaited<ReturnType<typeof openQueue>>): QueueItem[] {
+  return rows.map((r) => ({ id: r.entry.id, status: r.entry.status, joinedAt: r.entry.joinedAt.getTime(), durationMin: r.durationMin, startedAt: r.entry.startedAt?.getTime() ?? null }));
 }
 
 /** Everything the public QR page needs: salon, menu, stylists, current wait. */
-export async function publicSalon(db: DB, qrToken: string) {
+export async function publicSalon(db: DB, qrToken: string, now = Date.now()) {
   const org = await orgByQrToken(db, qrToken);
   const [menu, team, queue, pkgs, plans] = await Promise.all([
     activeServices(db, org.id),
@@ -68,14 +70,14 @@ export async function publicSalon(db: DB, qrToken: string) {
   ]);
   const items = queueItems(queue);
   const waiting = waitingOrder(items);
-  const nextEta = waiting.length === 0 ? 0 : (queuePosition([...items, { id: "_new", status: "waiting", joinedAt: Number.MAX_SAFE_INTEGER, durationMin: 0 }], "_new", team.length).etaMin ?? 0);
+  const nextEta = queuePosition([...items, { id: "_new", status: "waiting", joinedAt: Number.MAX_SAFE_INTEGER, durationMin: 0, startedAt: null }], "_new", team.length, now).etaMin;
   return {
     salon: { name: org.name, city: org.city, address: org.address, openMinute: org.openMinute, closeMinute: org.closeMinute, isDemo: org.isDemo, gstPercent: serviceGstPercent(org.gstin) },
     services: menu.map((s) => ({ id: s.id, name: s.name, category: s.category, gender: s.gender, pricePaise: s.pricePaise, durationMin: s.durationMin })),
     stylists: team.map((s) => ({ id: s.id, name: s.name, title: s.title })),
     packages: pkgs.map((p) => ({ id: p.id, name: p.name, sessions: p.sessions, pricePaise: p.pricePaise, validityDays: p.validityDays })),
     memberships: plans.map((p) => ({ id: p.id, name: p.name, pricePaise: p.pricePaise, walletCreditPaise: p.walletCreditPaise, discountPercent: p.discountPercent })),
-    queue: { waiting: waiting.length, etaMin: nextEta },
+    queue: { waiting: waiting.length, etaMin: nextEta !== null && waiting.length === 0 ? 0 : nextEta },
   };
 }
 
@@ -101,21 +103,21 @@ async function stylistInOrg(conn: Conn, orgId: string, stylistId: string) {
 }
 
 /** Capture a client with consent. Service-update consent is required to hold a queue place or booking. */
-async function captureClient(conn: Conn, orgId: string, input: { name: string; phone: string; consentServiceUpdates: boolean; consentMarketing: boolean }, now: Date) {
+async function captureClient(conn: Conn, orgId: string, input: { name: string; phone: string; consentServiceUpdates: boolean; consentMarketing: boolean }, now: Date, channel: ConsentChannel) {
   if (!input.consentServiceUpdates) throw new StoreError("We need your OK to send queue and booking updates");
-  const customer = await upsertCustomer(conn, orgId, requirePhone(input.phone), cleanName(input.name));
+  const customer = await upsertCustomer(conn, orgId, requirePhone(input.phone), cleanName(input.name), channel);
   const prior = (await consentFor(conn, orgId, [customer.id])).get(customer.id)!;
-  if (!prior.service_updates) await recordConsent(conn, orgId, customer.id, "service_updates", true, "qr", now);
-  if (input.consentMarketing && !prior.marketing) await recordConsent(conn, orgId, customer.id, "marketing", true, "qr", now);
+  if (!prior.service_updates) await recordConsent(conn, orgId, customer.id, "service_updates", true, channel, now);
+  if (input.consentMarketing && !prior.marketing) await recordConsent(conn, orgId, customer.id, "marketing", true, channel, now);
   return customer;
 }
 
-export async function joinQueue(db: DB, qrToken: string, input: JoinInput, now = new Date()) {
+export async function joinQueue(db: DB, qrToken: string, input: JoinInput, now = new Date(), channel: ConsentChannel = "qr") {
   return db.transaction(async (tx) => {
     const org = await orgByQrToken(tx, qrToken);
     const service = await serviceInOrg(tx, org.id, input.serviceId);
     if (input.preferredStylistId) await stylistInOrg(tx, org.id, input.preferredStylistId);
-    const customer = await captureClient(tx, org.id, input, now);
+    const customer = await captureClient(tx, org.id, input, now, channel);
     const [already] = await tx
       .select()
       .from(queueEntries)
@@ -152,31 +154,30 @@ export async function joinQueue(db: DB, qrToken: string, input: JoinInput, now =
   });
 }
 
-export async function ticketStatus(db: DB, qrToken: string, ticketToken: string) {
+/** Never returns the client's name: anyone who types a phone number gets a ticket for its saved client. */
+export async function ticketStatus(db: DB, qrToken: string, ticketToken: string, now = Date.now()) {
   const org = await orgByQrToken(db, qrToken);
   const [row] = await db
-    .select({ entry: queueEntries, serviceName: services.name, customerName: customers.name, customerId: customers.id })
+    .select({ entry: queueEntries, serviceName: services.name, customerId: queueEntries.customerId })
     .from(queueEntries)
     .innerJoin(services, eq(services.id, queueEntries.serviceId))
-    .innerJoin(customers, eq(customers.id, queueEntries.customerId))
     .where(and(eq(queueEntries.orgId, org.id), eq(queueEntries.publicToken, ticketToken)));
   if (!row) throw notFound("Ticket");
   const [queue, team] = await Promise.all([openQueue(db, org.id), activeStylists(db, org.id)]);
-  const pos = queuePosition(queueItems(queue), row.entry.id, team.length);
+  const pos = queuePosition(queueItems(queue), row.entry.id, team.length, now);
   const stylist = row.entry.stylistId ? team.find((s) => s.id === row.entry.stylistId)?.name ?? null : null;
   const consent = (await consentFor(db, org.id, [row.customerId])).get(row.customerId)!;
   return {
     salonName: org.name,
     isDemo: org.isDemo,
     ticketNo: row.entry.ticketNo,
-    firstName: row.customerName.split(" ")[0],
     serviceName: row.serviceName,
     status: row.entry.status,
     position: pos.position,
     etaMin: pos.etaMin,
     stylistName: stylist,
     marketingOptIn: consent.marketing,
-    now: Date.now(),
+    now,
   };
 }
 
@@ -254,7 +255,7 @@ export async function bookAppointment(db: DB, qrToken: string, input: BookInput,
     const busy = await stylistBusy(tx, org.id, stylist.id, date);
     const problem = checkBooking({ start: input.startAt, durationMin: service.durationMin, date, openMinute: org.openMinute, closeMinute: org.closeMinute, busy, now: now.getTime() });
     if (problem) throw new StoreError(BOOKING_PROBLEMS[problem], problem === "overlap" ? 409 : 400);
-    const customer = await captureClient(tx, org.id, input, now);
+    const customer = await captureClient(tx, org.id, input, now, source === "phone" ? "staff" : "qr");
     const token = newToken();
     await tx.insert(appointments).values({
       id: newId(),
@@ -282,21 +283,20 @@ export async function bookAppointment(db: DB, qrToken: string, input: BookInput,
   });
 }
 
+/** Like ticketStatus, never returns the client's name. */
 export async function bookingStatus(db: DB, qrToken: string, bookingToken: string) {
   const org = await orgByQrToken(db, qrToken);
   const [row] = await db
-    .select({ appt: appointments, serviceName: services.name, stylistName: stylists.name, customerName: customers.name, customerId: customers.id })
+    .select({ appt: appointments, serviceName: services.name, stylistName: stylists.name, customerId: appointments.customerId })
     .from(appointments)
     .innerJoin(services, eq(services.id, appointments.serviceId))
     .innerJoin(stylists, eq(stylists.id, appointments.stylistId))
-    .innerJoin(customers, eq(customers.id, appointments.customerId))
     .where(and(eq(appointments.orgId, org.id), eq(appointments.publicToken, bookingToken)));
   if (!row) throw notFound("Booking");
   const consent = (await consentFor(db, org.id, [row.customerId])).get(row.customerId)!;
   return {
     salonName: org.name,
     isDemo: org.isDemo,
-    firstName: row.customerName.split(" ")[0],
     serviceName: row.serviceName,
     stylistName: row.stylistName,
     startAt: row.appt.startAt.getTime(),
@@ -344,23 +344,17 @@ export async function publicReview(db: DB, token: string) {
     firstName: row.customerName.split(" ")[0],
     answered: row.review.rating !== null,
     rating: row.review.rating,
-    route: row.review.route,
-    googleUrl: row.review.route === "google" ? row.googleUrl : null,
+    googleUrl: row.googleUrl || null,
   };
 }
 
 export async function submitReview(db: DB, token: string, rating: number, comment: string) {
   const row = await reviewByToken(db, token);
   if (row.review.rating !== null) throw new StoreError("Thanks, we already have your rating", 409);
-  let route;
-  try {
-    route = routeReview(rating);
-  } catch {
-    throw new StoreError("Pick 1 to 5 stars");
-  }
+  if (!isRating(rating)) throw new StoreError("Pick 1 to 5 stars");
   await db
     .update(reviews)
-    .set({ rating, comment: comment.trim().slice(0, 1000), route, answeredAt: new Date() })
+    .set({ rating, comment: comment.trim().slice(0, 1000), answeredAt: new Date() })
     .where(and(eq(reviews.orgId, row.review.orgId), eq(reviews.id, row.review.id), ne(reviews.token, "")));
-  return { route, googleUrl: route === "google" ? row.googleUrl : null };
+  return { googleUrl: row.googleUrl || null };
 }

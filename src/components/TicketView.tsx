@@ -15,7 +15,6 @@ interface Ticket {
   salonName: string;
   isDemo: boolean;
   ticketNo: number;
-  firstName: string;
   serviceName: string;
   status: "waiting" | "in_chair" | "done" | "left";
   position: number | null;
@@ -63,17 +62,17 @@ export function TicketView({ qr, token }: { qr: string; token: string }) {
                       <StatusDot variant={STATUS[data.status].variant} label={STATUS[data.status].label} isPulsing={data.status === "waiting"} />
                       <Text type="label">{STATUS[data.status].label}</Text>
                     </HStack>
-                    <Text color="secondary">Hi {data.firstName}, your ticket</Text>
+                    <Text color="secondary">Your ticket</Text>
                     <Heading level={1} type="display-1">#{data.ticketNo}</Heading>
                     <Text>{data.serviceName}</Text>
                     {data.status === "waiting" && data.position !== null && (
                       <VStack gap={1} hAlign="center">
                         <Heading level={2}>{data.position === 1 ? "You are next" : `${data.position}th in line`.replace(/^2th/, "2nd").replace(/^3th/, "3rd")}</Heading>
-                        <Text color="secondary">About {data.etaMin} min. We will WhatsApp you when it is nearly your turn.</Text>
+                        <Text color="secondary">{data.etaMin === null ? "Ask at the shop" : `About ${data.etaMin} min.`}</Text>
                       </VStack>
                     )}
                     {data.status === "in_chair" && <Text>You are with {data.stylistName ?? "your stylist"}. Enjoy!</Text>}
-                    {data.status === "done" && <Text>Thanks for visiting. Your bill and a quick rating link are on WhatsApp.</Text>}
+                    {data.status === "done" && <Text>Thanks for visiting.</Text>}
                   </VStack>
                 </Card>
                 <Text type="supporting" color="secondary" justify="center">This page updates by itself. Keep it open.</Text>
@@ -83,7 +82,7 @@ export function TicketView({ qr, token }: { qr: string; token: string }) {
                     <Button label="Leave the queue" variant="secondary" onClick={() => act(`/api/public/${qr}/ticket/${token}/leave`, {}, "You have left the queue.")} />
                   )}
                   {data.marketingOptIn ? (
-                    <Button label="Stop offers and reminders" variant="ghost" onClick={() => act(`/api/public/${qr}/optout`, { token }, "Done. You will only get messages about this visit.")} />
+                    <Button label="Stop offers and reminders" variant="ghost" onClick={() => act(`/api/public/${qr}/optout`, { token }, "Done. Offers and reminders are off.")} />
                   ) : (
                     <HStack gap={2} hAlign="center"><Badge label="Offers off" /></HStack>
                   )}

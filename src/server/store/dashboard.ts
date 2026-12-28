@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, sql } from "drizzle-orm";
-import { averageRating, chairUtilisation, DAY_MS, repeatRate, revenueByStylist, startOfDayIST, type VisitFact } from "@/domain";
+import { averageRating, canClaimRecovery, chairUtilisation, DAY_MS, repeatRate, revenueByStylist, startOfDayIST, type VisitFact } from "@/domain";
 import type { DB } from "../db/client";
 import { customerPackages, memberships, orgs, outbox, rebookNudges, reviews, stylists, visits } from "../db/schema";
 
@@ -31,6 +31,7 @@ export async function dashboard(db: DB, orgId: string, days = 30, now = Date.now
   const answered = revs.filter((r) => r.rating !== null);
   return {
     days,
+    isDemo: org.isDemo,
     revenue: period.reduce((s, f) => s + f.total, 0),
     visits: period.length,
     todayRevenue: today.reduce((s, f) => s + f.total, 0),
@@ -45,17 +46,17 @@ export async function dashboard(db: DB, orgId: string, days = 30, now = Date.now
       return { stylistId: t.id, name: t.name, visits: r?.visits ?? 0, revenue: r?.revenue ?? 0, serviceCommission: r?.commission ?? 0, salesCommission: s?.commission ?? 0 };
     }).sort((a, b) => b.revenue - a.revenue),
     nudges: {
-      sent: nudges.length,
+      /** Written to the simulated outbox. Nobody received them. */
+      written: nudges.length,
       converted: nudges.filter((n) => n.bookedVisitId).length,
-      recoveredPaise: nudges.reduce((s, n) => s + n.recoveredPaise, 0),
+      recoveredPaise: canClaimRecovery(org) ? nudges.reduce((s, n) => s + n.recoveredPaise, 0) : 0,
       marketingMessages: mkt[0]?.n ?? 0,
     },
     reviews: {
       requested: revs.length,
       answered: answered.length,
       average: averageRating(answered.map((r) => r.rating!)),
-      toGoogle: answered.filter((r) => r.route === "google").length,
-      privateFeedback: answered.filter((r) => r.route === "private").slice(0, 10).map((r) => ({ id: r.id, rating: r.rating!, comment: r.comment, at: r.answeredAt?.getTime() ?? 0 })),
+      feedback: answered.slice(0, 20).map((r) => ({ id: r.id, rating: r.rating!, comment: r.comment, at: r.answeredAt?.getTime() ?? 0 })),
     },
   };
 }

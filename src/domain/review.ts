@@ -1,11 +1,6 @@
-/** Ratings at or above this go to the public Google review page; below stays private with the owner. */
-export const PUBLIC_REVIEW_MIN_RATING = 4;
-
-export type ReviewRoute = "google" | "private";
-
-export function routeReview(rating: number): ReviewRoute {
-  if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new Error("rating must be 1 to 5");
-  return rating >= PUBLIC_REVIEW_MIN_RATING ? "google" : "private";
+/** Every rating gets the same Google link and the same private comment box. Google forbids asking only happy clients. */
+export function isRating(rating: number): boolean {
+  return Number.isInteger(rating) && rating >= 1 && rating <= 5;
 }
 
 export function averageRating(ratings: readonly number[]): number | null {

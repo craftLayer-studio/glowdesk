@@ -5,7 +5,7 @@ import { appointments, customers, orgs, queueEntries, services, stylists } from 
 import { messaging } from "../adapters/messaging";
 import { appUrl } from "../config";
 import { notFound, StoreError } from "./errors";
-import { activeServices, activeStylists, bookAppointment, joinQueue, openQueue } from "./public";
+import { activeServices, activeStylists, bookAppointment, joinQueue, openQueue, queueItems } from "./public";
 
 /** The front-desk screen: live queue, today's diary, team. */
 export async function floor(db: DB, orgId: string, now = Date.now()) {
@@ -25,7 +25,7 @@ export async function floor(db: DB, orgId: string, now = Date.now()) {
       .where(and(eq(appointments.orgId, orgId), gte(appointments.startAt, dayStart), lt(appointments.startAt, dayEnd)))
       .orderBy(asc(appointments.startAt)),
   ]);
-  const order = waitingOrder(queue.map((r) => ({ id: r.entry.id, status: r.entry.status, joinedAt: r.entry.joinedAt.getTime(), durationMin: r.durationMin })));
+  const order = waitingOrder(queueItems(queue));
   const pos = new Map(order.map((o, i) => [o.id, i + 1]));
   const name = (id: string | null) => (id ? team.find((s) => s.id === id)?.name ?? null : null);
   return {
@@ -86,7 +86,7 @@ export async function moveQueue(db: DB, orgId: string, entryId: string, to: Queu
     await tx.update(queueEntries).set(patch).where(and(eq(queueEntries.orgId, orgId), eq(queueEntries.id, entryId)));
     if (entry.status === "waiting") {
       const queue = await openQueue(tx, orgId);
-      const next = waitingOrder(queue.map((r) => ({ id: r.entry.id, status: r.entry.status, joinedAt: r.entry.joinedAt.getTime(), durationMin: r.durationMin })))[0];
+      const next = waitingOrder(queueItems(queue))[0];
       const nextRow = next && queue.find((r) => r.entry.id === next.id);
       if (nextRow) {
         const [org] = await tx.select().from(orgs).where(eq(orgs.id, orgId));
@@ -126,7 +126,7 @@ async function qrTokenOf(db: DB, orgId: string) {
 
 /** Reception adds a walk-in who told staff their number (consent asked verbally, channel "staff"). */
 export async function staffAddWalkIn(db: DB, orgId: string, input: Parameters<typeof joinQueue>[2]) {
-  return joinQueue(db, await qrTokenOf(db, orgId), input);
+  return joinQueue(db, await qrTokenOf(db, orgId), input, new Date(), "staff");
 }
 
 /** Reception books a phone-in client into the diary, with the same overlap protection. */

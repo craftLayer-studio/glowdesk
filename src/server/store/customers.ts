@@ -17,11 +17,12 @@ export function cleanName(input: string): string {
   return name;
 }
 
-/** Find or create a customer by phone within an org. Updates the name if given. */
-export async function upsertCustomer(conn: Conn, orgId: string, phone: string, name: string) {
+/** Find or create a customer by phone within an org. Staff may correct a saved name; a public form never changes it. */
+export async function upsertCustomer(conn: Conn, orgId: string, phone: string, name: string, channel: ConsentChannel) {
   const [existing] = await conn.select().from(customers).where(and(eq(customers.orgId, orgId), eq(customers.phone, phone)));
   if (existing) {
-    if (existing.name !== name) await conn.update(customers).set({ name }).where(and(eq(customers.orgId, orgId), eq(customers.id, existing.id)));
+    if (channel !== "staff" || existing.name === name) return existing;
+    await conn.update(customers).set({ name }).where(and(eq(customers.orgId, orgId), eq(customers.id, existing.id)));
     return { ...existing, name };
   }
   const row = { id: newId(), orgId, phone, name, notes: "" };

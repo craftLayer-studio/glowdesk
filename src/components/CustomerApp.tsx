@@ -25,7 +25,7 @@ interface Salon {
   stylists: { id: string; name: string; title: string }[];
   packages: { id: string; name: string; sessions: number; pricePaise: number; validityDays: number }[];
   memberships: { id: string; name: string; pricePaise: number; walletCreditPaise: number; discountPercent: number }[];
-  queue: { waiting: number; etaMin: number };
+  queue: { waiting: number; etaMin: number | null };
 }
 
 type Mode = "queue" | "book" | "menu";
@@ -157,7 +157,7 @@ export function CustomerApp({ qr }: { qr: string }) {
                   </VStack>
                   <VStack gap={0.5} hAlign="end">
                     <Text type="supporting" color="secondary">Estimated wait</Text>
-                    <Heading level={2} accessibilityLevel={2}>{data.queue.etaMin === 0 ? "No wait" : `~${data.queue.etaMin} min`}</Heading>
+                    <Heading level={2} accessibilityLevel={2}>{data.queue.etaMin === null ? "Ask at the shop" : data.queue.etaMin === 0 ? "No wait" : `~${data.queue.etaMin} min`}</Heading>
                   </VStack>
                 </HStack>
               </Card>
@@ -218,7 +218,7 @@ export function CustomerApp({ qr }: { qr: string }) {
                     { key: "pricePaise", header: "Price", align: "end", renderCell: (s) => <Text hasTabularNumbers>{formatINR(s.pricePaise)}</Text> },
                   ]}
                 />
-                <Text type="supporting" color="secondary">Prices exclude {data.salon.gstPercent}% GST.</Text>
+                {data.salon.gstPercent > 0 && <Text type="supporting" color="secondary">Prices exclude {data.salon.gstPercent}% GST.</Text>}
                 {(data.packages.length > 0 || data.memberships.length > 0) && (
                   <VStack gap={2}>
                     <Heading level={3} accessibilityLevel={2}>Packages and memberships</Heading>

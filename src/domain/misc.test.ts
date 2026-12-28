@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { averageRating, routeReview } from "./review";
+import { averageRating, isRating } from "./review";
 import { currentConsent } from "./consent";
 import { chairUtilisation, repeatRate, revenueByStylist, type VisitFact } from "./dashboard";
 import { checkOtp, makeOtp } from "./otp";
 import { upiLink } from "./upi";
 
-describe("review funnel", () => {
-  it("sends happy clients to Google and keeps unhappy feedback private", () => {
-    expect(routeReview(5)).toBe("google");
-    expect(routeReview(4)).toBe("google");
-    expect(routeReview(3)).toBe("private");
-    expect(() => routeReview(6)).toThrow();
+describe("ratings", () => {
+  it("accepts whole stars from 1 to 5 and averages them", () => {
+    expect([1, 2, 3, 4, 5].every(isRating)).toBe(true);
+    expect([0, 6, 2.5, Number.NaN].some(isRating)).toBe(false);
     expect(averageRating([5, 4, 4])).toBe(4.3);
     expect(averageRating([])).toBeNull();
   });

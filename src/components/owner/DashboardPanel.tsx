@@ -15,6 +15,7 @@ import { postJson, useLive } from "@/lib/live";
 
 type Dash = {
   days: number;
+  isDemo: boolean;
   revenue: number;
   visits: number;
   todayRevenue: number;
@@ -24,8 +25,8 @@ type Dash = {
   repeatRate: number;
   planSales: number;
   byStylist: { stylistId: string; name: string; visits: number; revenue: number; serviceCommission: number; salesCommission: number }[];
-  nudges: { sent: number; converted: number; recoveredPaise: number; marketingMessages: number };
-  reviews: { requested: number; answered: number; average: number | null; toGoogle: number; privateFeedback: { id: string; rating: number; comment: string; at: number }[] };
+  nudges: { written: number; converted: number; recoveredPaise: number; marketingMessages: number };
+  reviews: { requested: number; answered: number; average: number | null; feedback: { id: string; rating: number; comment: string; at: number }[] };
 };
 
 function Kpi({ label, value, note, children }: { label: string; value: string; note?: string; children?: React.ReactNode }) {
@@ -56,7 +57,7 @@ export function DashboardPanel() {
         <SegmentedControlItem value="90" label="90 days" />
       </SegmentedControl>
         <Button
-          label="Send me the daily summary on WhatsApp"
+          label="Show today's summary"
           variant="secondary"
           clickAction={async () => {
             const r = await postJson<{ body: string }>("/api/owner/summary");
@@ -64,9 +65,13 @@ export function DashboardPanel() {
           }}
         />
       </HStack>
-      {summary && <Banner status="success" title="Summary written to the WhatsApp outbox" description={summary} isDismissable onDismiss={() => setSummary(null)} />}
+      {summary && <Banner status="success" title="Today's summary. It is in the outbox, not sent" description={summary} isDismissable onDismiss={() => setSummary(null)} />}
       <Grid columns={{ minWidth: 220, max: 4, repeat: "fit" }} gap={3}>
-        <Kpi label="Recovered revenue" value={formatINR(data.nudges.recoveredPaise)} note={`${data.nudges.converted} of ${data.nudges.sent} nudged clients came back within 14 days`} />
+        <Kpi
+          label={data.isDemo ? "Recovered revenue (demo data)" : "Recovered revenue"}
+          value={formatINR(data.nudges.recoveredPaise)}
+          note={data.isDemo ? `Made-up example: ${data.nudges.converted} of ${data.nudges.written} simulated nudges led to a visit within 14 days` : "No nudge has been sent yet, so nothing is counted"}
+        />
         <Kpi label="Revenue" value={formatINR(data.revenue)} note={`${data.visits} visits · today ${formatINR(data.todayRevenue)} from ${data.todayVisits}`} />
         <Kpi label="Chair utilisation" value={formatPercent(data.chairUtilisation)} note={`Service minutes ÷ chair minutes open · today ${formatPercent(data.todayUtilisation)}`}>
           <ProgressBar label="Chair utilisation" isLabelHidden value={Math.round(data.chairUtilisation * 100)} />
@@ -75,7 +80,7 @@ export function DashboardPanel() {
           <ProgressBar label="Repeat rate" isLabelHidden value={Math.round(data.repeatRate * 100)} variant="success" />
         </Kpi>
         <Kpi label="Packages and memberships sold" value={formatINR(data.planSales)} note="Prepaid, in this period" />
-        <Kpi label="Average rating" value={data.reviews.average === null ? "No ratings" : `${data.reviews.average} ★`} note={`${data.reviews.answered} of ${data.reviews.requested} answered · ${data.reviews.toGoogle} sent to Google`} />
+        <Kpi label="Average rating" value={data.reviews.average === null ? "No ratings" : `${data.reviews.average} ★`} note={`${data.reviews.answered} of ${data.reviews.requested} answered`} />
       </Grid>
       <VStack gap={2}>
         <Heading level={2}>Revenue and commission by stylist</Heading>
@@ -94,13 +99,13 @@ export function DashboardPanel() {
         />
       </VStack>
       <VStack gap={2}>
-        <Heading level={2}>Private feedback</Heading>
-        <Text type="supporting" color="secondary">Ratings of 1 to 3 stars stay here instead of going to Google. Call these clients.</Text>
+        <Heading level={2}>Ratings and private comments</Heading>
+        <Text type="supporting" color="secondary">Only you see these, newest first. Every client also gets your Google review link.</Text>
         <Table
-          data={data.reviews.privateFeedback}
+          data={data.reviews.feedback}
           idKey="id"
           density="compact"
-          emptyState={<Text color="secondary">No private feedback in this period.</Text>}
+          emptyState={<Text color="secondary">No ratings in this period.</Text>}
           columns={[
             { key: "at", header: "When", renderCell: (r) => <Text>{formatIST(r.at)}</Text> },
             { key: "rating", header: "Stars", renderCell: (r) => <Text>{"★".repeat(r.rating)}</Text> },

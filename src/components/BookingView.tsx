@@ -13,7 +13,6 @@ import { SalonTitle } from "./Brand";
 interface Booking {
   salonName: string;
   isDemo: boolean;
-  firstName: string;
   serviceName: string;
   stylistName: string;
   startAt: number;
@@ -45,18 +44,18 @@ export function BookingView({ qr, token }: { qr: string; token: string }) {
             {data && (
               <Card elevation="low">
                 <VStack gap={2}>
-                  <Text color="secondary">{data.status === "cancelled" ? "Booking cancelled" : `You're booked, ${data.firstName}`}</Text>
+                  <Text color="secondary">{data.status === "cancelled" ? "Booking cancelled" : "You're booked"}</Text>
                   <Heading level={1}>{formatIST(data.startAt)}</Heading>
                   <Text>
                     {data.serviceName} with {data.stylistName}
                   </Text>
-                  <Text type="supporting" color="secondary">Confirmation sent on WhatsApp. We remind you 2 hours before.</Text>
+                  {data.status !== "cancelled" && <Text type="supporting" color="secondary">Keep this page open or save the link. It is your confirmation.</Text>}
                 </VStack>
               </Card>
             )}
             {msg && <Banner status="info" title={msg} />}
             {data?.status === "booked" && <Button label="Cancel booking" variant="secondary" onClick={() => act(`/api/public/${qr}/booking/${token}/cancel`, {}, "Booking cancelled.")} />}
-            {data?.marketingOptIn && <Button label="Stop offers and reminders" variant="ghost" onClick={() => act(`/api/public/${qr}/optout`, { token }, "Done. Only booking messages from now on.")} />}
+            {data?.marketingOptIn && <Button label="Stop offers and reminders" variant="ghost" onClick={() => act(`/api/public/${qr}/optout`, { token }, "Done. Offers and reminders are off.")} />}
             <Button label="Back to the salon page" variant="ghost" href={`/q/${qr}`} />
           </VStack>
         </LayoutContent>
