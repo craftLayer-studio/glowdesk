@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { duesBalance, formatINR, hasPhone, openDues, type PaymentMethod } from "@/domain";
 import type { Conn, DB, Tx } from "../db/client";
 import { customers, duesLedger, payments, visits } from "../db/schema";
@@ -130,7 +130,10 @@ export async function giveBackCredit(db: DB, orgId: string, customerId: string, 
   });
 }
 
-/** A due payment typed by mistake. The payment stays in the book, marked as cancelled, and the client owes the money again. */
+/**
+ * A due payment, or money given back, that was typed by mistake. It stays in the book, marked as cancelled, and what the
+ * client owes goes back to what it was.
+ */
 export async function cancelDuePayment(db: DB, orgId: string, paymentId: string, reason: string, clock = new Date(), actor: Actor = DESK) {
   requireOwner(actor);
   const note = cleanReason(reason);
@@ -139,7 +142,7 @@ export async function cancelDuePayment(db: DB, orgId: string, paymentId: string,
     const [p] = await tx
       .select()
       .from(payments)
-      .where(and(eq(payments.orgId, orgId), eq(payments.id, paymentId), eq(payments.kind, "due"), gt(payments.amount, 0)));
+      .where(and(eq(payments.orgId, orgId), eq(payments.id, paymentId), eq(payments.kind, "due")));
     if (!p) throw notFound("Payment");
     if (p.voidedAt) throw new StoreError("This payment is already cancelled", 409);
     await tx.update(payments).set({ voidedAt: now }).where(and(eq(payments.orgId, orgId), eq(payments.id, p.id)));

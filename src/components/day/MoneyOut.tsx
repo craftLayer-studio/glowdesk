@@ -66,14 +66,18 @@ function MoneyOutForm({ onSaved }: { onSaved: (text: string) => void }) {
   const [method, setMethod] = useState<Entry["method"]>("cash");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string>();
-  const [requestKey] = useState(newRequestKey);
   const isExpense = kind === "expense";
+  // A retry of the same form keeps its key. A changed form is a new entry.
+  const form = JSON.stringify([kind, amount, type, stylistId, method, note]);
+  const [request, setRequest] = useState({ form, key: newRequestKey() });
 
   async function save() {
     if (amount <= 0) return setError("Type the amount");
     if (isExpense && !type) return setError("Choose what the money was for");
     if (isExpense && note.trim().length < 3) return setError("Write a short note: what did you buy?");
     if (!isExpense && !stylistId) return setError("Choose who got the money");
+    const { key: requestKey } = request.form === form ? request : { key: newRequestKey() };
+    setRequest({ form, key: requestKey });
     try {
       await postJson("/api/staff/expenses", { kind, type: type ?? undefined, amountPaise: amount, method, note, stylistId: stylistId ?? undefined, requestKey });
       onSaved(`${formatINR(amount)} by ${METHOD_LABEL[method]} saved`);

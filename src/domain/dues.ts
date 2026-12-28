@@ -48,3 +48,40 @@ export function openDues(entries: readonly DueEntry[]): OpenDue[] {
   }
   return dues.filter((d) => d.left > 0);
 }
+
+/**
+ * How much of a bill's due a write-off cleared. The client never paid that part, so cancelling the bill does not make
+ * the shop owe it. Goes through the book in the order it was written; each entry clears the oldest due that was open then.
+ */
+export function writtenOffOf(visitId: string, entries: readonly (DueEntry & { paymentId: string | null })[]): Paise {
+  const cancelled = new Set(entries.flatMap((e) => (e.reason === "void" && e.paymentId ? [e.paymentId] : [])));
+  const book = entries.filter((e) => !(e.paymentId && cancelled.has(e.paymentId))).sort((a, b) => a.at - b.at);
+  const dues: { visitId: string | null; left: Paise; paid: Paise; writtenOff: Paise }[] = [];
+  /** Money the shop holds for the client: from a paid bill that was cancelled. */
+  let credit = 0;
+  for (const e of book) {
+    if (e.amount > 0 && e.paymentId) {
+      credit -= e.amount;
+    } else if (e.amount > 0) {
+      const paid = Math.min(credit, e.amount);
+      credit -= paid;
+      dues.push({ visitId: e.visitId, left: e.amount - paid, paid, writtenOff: 0 });
+    } else if (e.reason === "void" && e.visitId) {
+      for (const own of dues.filter((d) => d.visitId === e.visitId)) {
+        credit += own.paid;
+        Object.assign(own, { left: 0, paid: 0 });
+      }
+    } else {
+      let pool = -e.amount;
+      for (const d of dues) {
+        const part = Math.min(d.left, pool);
+        d.left -= part;
+        pool -= part;
+        if (e.reason === "write_off") d.writtenOff += part;
+        else d.paid += part;
+      }
+      credit += pool;
+    }
+  }
+  return dues.filter((d) => d.visitId === visitId).reduce((s, d) => s + d.writtenOff, 0);
+}

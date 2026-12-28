@@ -50,16 +50,19 @@ export function DuesCard(props: { client: ClientDetail; isOwner: boolean; onMone
     });
   };
 
-  const cancelPayment = (p: ClientDetail["dues"]["payments"][number]) =>
+  const cancelPayment = (p: ClientDetail["dues"]["payments"][number]) => {
+    const isGivenBack = p.amount < 0;
+    const money = formatINR(Math.abs(p.amount));
     props.onReason({
-      title: "Cancel this payment",
-      text: `${formatINR(p.amount)} by ${METHOD_LABEL[p.method]} on ${formatIST(p.at)}. ${client.name} will owe it again. If you took the money, give it back yourself.`,
-      actionLabel: `Cancel ${formatINR(p.amount)}`,
+      title: isGivenBack ? "Cancel this entry" : "Cancel this payment",
+      text: `${money} by ${METHOD_LABEL[p.method]} on ${formatIST(p.at)}. ${isGivenBack ? `The shop will owe ${client.name} the money again.` : `${client.name} will owe it again. If you took the money, give it back yourself.`}`,
+      actionLabel: `Cancel ${money}`,
       save: async (reason) => {
         await postJson(`/api/owner/payments/${p.id}/cancel`, { reason });
-        onSaved(`Payment cancelled. ${formatINR(p.amount)} is pending again.`);
+        onSaved(isGivenBack ? `Entry cancelled. The shop owes ${money} again.` : `Payment cancelled. ${money} is pending again.`);
       },
     });
+  };
 
   return (
     <Card>
@@ -92,7 +95,7 @@ export function DuesCard(props: { client: ClientDetail; isOwner: boolean; onMone
         {payments.slice(0, 5).map((p) => (
           <HStack key={p.id} hAlign="between" vAlign="center" gap={2}>
             <Text type="supporting" color="secondary">{p.amount > 0 ? "Paid" : "Given back"} {formatINR(Math.abs(p.amount))} by {METHOD_LABEL[p.method]} · {formatIST(p.at)}</Text>
-            {isOwner && p.amount > 0 && <Button label="Cancel" size="sm" variant="ghost" onClick={() => cancelPayment(p)} />}
+            {isOwner && <Button label="Cancel" size="sm" variant="ghost" onClick={() => cancelPayment(p)} />}
           </HStack>
         ))}
       </VStack>
@@ -103,6 +106,8 @@ export function DuesCard(props: { client: ClientDetail; isOwner: boolean; onMone
 function GiveBack({ owes, url, onSaved }: { owes: number; url: string; onSaved: (text: string) => void }) {
   const [requestKey] = useState(newRequestKey);
   const [error, setError] = useState<string>();
+  /** Chosen, but not saved yet. */
+  const [asked, setAsked] = useState<Method | null>(null);
   const give = async (method: Method) => {
     try {
       await postJson(url, { action: "give_back", method, requestKey });
@@ -114,10 +119,20 @@ function GiveBack({ owes, url, onSaved }: { owes: number; url: string; onSaved: 
   return (
     <VStack gap={2}>
       {error && <Banner status="error" title={error} />}
-      <HStack gap={2} wrap="wrap">
-        <Button label={`Gave ${formatINR(owes)} in cash`} clickAction={() => give("cash")} />
-        <Button label={`Gave ${formatINR(owes)} by UPI`} clickAction={() => give("upi")} />
-      </HStack>
+      {asked ? (
+        <>
+          <Text>{asked === "cash" ? `You took ${formatINR(owes)} out of the drawer and gave it to the client?` : `You sent ${formatINR(owes)} to the client by UPI?`}</Text>
+          <HStack gap={2} wrap="wrap">
+            <Button label="Yes, save it" variant="primary" clickAction={() => give(asked)} />
+            <Button label="Back" variant="ghost" onClick={() => setAsked(null)} />
+          </HStack>
+        </>
+      ) : (
+        <HStack gap={2} wrap="wrap">
+          <Button label={`Gave ${formatINR(owes)} in cash`} onClick={() => setAsked("cash")} />
+          <Button label={`Gave ${formatINR(owes)} by UPI`} onClick={() => setAsked("upi")} />
+        </HStack>
+      )}
     </VStack>
   );
 }

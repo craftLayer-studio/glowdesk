@@ -32,7 +32,7 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 export async function setupState(db: DB, orgId: string) {
   const [[org], menu, team] = await Promise.all([
     db.select().from(orgs).where(eq(orgs.id, orgId)),
-    db.select({ name: services.name, pricePaise: services.pricePaise }).from(services).where(eq(services.orgId, orgId)).orderBy(asc(services.sort)),
+    db.select({ name: services.name, pricePaise: services.pricePaise, active: services.active }).from(services).where(eq(services.orgId, orgId)).orderBy(asc(services.sort)),
     db.select({ name: stylists.name }).from(stylists).where(and(eq(stylists.orgId, orgId), eq(stylists.active, true))).orderBy(asc(stylists.name)),
   ]);
   return {
@@ -116,8 +116,10 @@ export async function runSetup(db: DB, orgId: string, input: SetupInput, now = n
       if (menu.total === 0) throw new StoreError("Keep at least one service on the menu");
       if (team.active === 0) throw new StoreError("Add at least one barber. You can add yourself");
       if (input.withPlans) await addReadyPlans(tx, orgId, READY_PLANS[input.shopType]);
-      // Later changes to these two live in Settings, so a second run leaves them alone.
-      const firstTime = org.setupDoneAt === null ? { chairs: Math.min(50, team.active), duesLimitPaise: SHOP_DEFAULTS[input.shopType].duesLimitPaise } : {};
+      // Later changes to these two live in Settings, so a second run leaves them alone. So does the first run of a
+      // shop that worked before this screen existed.
+      const isNewShop = org.setupDoneAt === null && (menu.total === menu.added || team.active === team.added);
+      const firstTime = isNewShop ? { chairs: Math.min(50, team.active), duesLimitPaise: SHOP_DEFAULTS[input.shopType].duesLimitPaise } : {};
       await tx
         .update(orgs)
         .set({ name: input.name.trim(), city: input.city.trim(), shopType: input.shopType, openMinute: input.openMinute, closeMinute: input.closeMinute, weeklyOffDay: input.weeklyOffDay, setupDoneAt: org.setupDoneAt ?? now, ...firstTime })

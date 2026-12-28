@@ -9,7 +9,7 @@ export type SetupState = {
   closeMinute: number;
   weeklyOffDay: number | null;
   isDone: boolean;
-  menu: { name: string; pricePaise: number }[];
+  menu: { name: string; pricePaise: number; active: boolean }[];
   team: string[];
 };
 
@@ -29,10 +29,10 @@ export type SetupDraft = {
 
 export type StepProps = { draft: SetupDraft; onChange: (patch: Partial<SetupDraft>) => void };
 
-/** The ready menu of a shop type. The shop's own price wins, and a running shop gets nothing new unless the owner ticks it. */
+/** The ready menu of a shop type. The shop's own price wins. A running shop gets nothing new, and no service it removed, unless the owner ticks it. */
 export function menuRows(shopType: ShopType, state: SetupState): MenuRow[] {
   return READY_MENU[shopType].map(({ rupees, ...item }) => {
     const own = state.menu.find((m) => m.name.toLowerCase() === item.name.toLowerCase());
-    return { ...item, pricePaise: own?.pricePaise ?? (rupees ?? 0) * 100, isOn: own !== undefined || (!state.isDone && rupees !== null) };
+    return { ...item, pricePaise: own?.pricePaise ?? (rupees ?? 0) * 100, isOn: own?.active ?? (!state.isDone && rupees !== null) };
   });
 }

@@ -14,6 +14,7 @@ import {
   dashboard,
   dueList,
   giveBackCredit,
+  openDay,
   payDues,
   previewCheckout,
   sellPlan,
@@ -202,6 +203,30 @@ describe("cancel a bill", () => {
     expect((await clientDetail(db, shop.orgId, shop.client)).packages).toEqual([]);
     expect((await dashboard(db, shop.orgId, 1)).planSales).toBe(0);
     expect((await previewCheckout(db, shop.orgId, bill500())).bill.total).toBe(50_000);
+  });
+});
+
+describe("cancel a bill with a write-off", () => {
+  it("does not make the shop owe money that the client never paid", async () => {
+    const { visitId } = await save({ payments: [], duePaise: 50_000 });
+    await payDues(db, shop.orgId, shop.client, { amountPaise: 20_000, method: "cash" });
+    await writeOffDues(db, shop.orgId, shop.client, { amountPaise: 30_000, reason: "Moved away" }, new Date(), shop.ownerActor);
+    await voidBill(db, shop.orgId, visitId, "Wrong client", new Date(), shop.ownerActor);
+    // ₹200 came in and goes back. The ₹300 that the owner gave up never came in.
+    expect(await owes()).toBe(-20_000);
+  });
+
+  it("lets the owner cancel a give-back that was typed wrong", async () => {
+    const { visitId } = await save({ payments: [], duePaise: 50_000 });
+    await payDues(db, shop.orgId, shop.client, { amountPaise: 50_000, method: "cash" });
+    await voidBill(db, shop.orgId, visitId, "Wrong client", new Date(), shop.ownerActor);
+    const { paymentId } = await giveBackCredit(db, shop.orgId, shop.client, { method: "cash" }, new Date(), shop.ownerActor);
+    const cash = async () => (await openDay(db, shop.orgId, undefined, shop.ownerActor)).cashChange;
+    expect([await owes(), await cash()]).toEqual([0, 0]);
+    await cancelDuePayment(db, shop.orgId, paymentId, "It was UPI", new Date(), shop.ownerActor);
+    expect([await owes(), await cash()]).toEqual([-50_000, 50_000]);
+    await giveBackCredit(db, shop.orgId, shop.client, { method: "upi" }, new Date(), shop.ownerActor);
+    expect([await owes(), await cash()]).toEqual([0, 50_000]);
   });
 });
 

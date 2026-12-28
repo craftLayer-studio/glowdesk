@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, gte, isNull, sql } from "drizzle-orm";
-import { billHeading, canClaimRecovery, DAY_MS, duesBalance, formatINR, isRecovered, isValidGstin, normaliseGstin, RECOVERY_WINDOW_DAYS, tenderText, upiLink, type PaymentPart } from "@/domain";
+import { billHeading, canClaimRecovery, DAY_MS, duesBalance, formatINR, isRecovered, isValidGstin, normaliseGstin, RECOVERY_WINDOW_DAYS, tenderText, upiLink, writtenOffOf, type PaymentPart } from "@/domain";
 import type { Conn, DB, Tx } from "../db/client";
 import { customerPackages, customers, duesLedger, memberships, orgs, payments, rebookNudges, reviews, stylists, visitLines, visits } from "../db/schema";
 import { messaging } from "../adapters/messaging";
@@ -92,6 +92,8 @@ export async function awaitingBills(db: Conn, orgId: string) {
       customerName,
       total: v.total,
       upiPaise,
+      /** The part of `upiPaise` that is for the barber. */
+      tipPaise: v.tipMethod === "upi" ? v.tip : 0,
       at: v.createdAt.getTime(),
       upiLink: org.upiVpa !== "" ? upiLink({ vpa: org.upiVpa, payeeName: org.name, amount: upiPaise, note: `Bill ${v.billNo}` }) : null,
     };
@@ -174,11 +176,12 @@ export async function voidBill(db: DB, orgId: string, visitId: string, reasonInp
     const { v } = await visitForUpdate(tx, orgId, visitId);
     if (v.status === "void") throw new StoreError("This bill is already cancelled", 409);
     const ofVisit = and(eq(payments.orgId, orgId), eq(payments.visitId, v.id));
-    const [saved, dues, lines] = await Promise.all([
+    const [saved, book, lines] = await Promise.all([
       tx.select({ id: payments.id }).from(payments).where(ofVisit).limit(1),
-      tx.select({ amount: duesLedger.amount }).from(duesLedger).where(and(eq(duesLedger.orgId, orgId), eq(duesLedger.visitId, v.id))),
+      tx.select().from(duesLedger).where(and(eq(duesLedger.orgId, orgId), eq(duesLedger.customerId, v.customerId))).orderBy(asc(duesLedger.createdAt)),
       tx.select({ cpId: visitLines.customerPackageId }).from(visitLines).where(and(eq(visitLines.orgId, orgId), eq(visitLines.visitId, v.id))),
     ]);
+    const dues = book.filter((d) => d.visitId === v.id);
     if (saved.length === 0 && dues.length === 0 && v.total > 0) await recordOldPayment(tx, v, now);
     const undone = await tx.update(payments).set({ voidedAt: now }).where(and(ofVisit, isNull(payments.voidedAt))).returning();
     const giveBack = { cash: 0, upi: 0, card: 0 };
@@ -196,7 +199,8 @@ export async function voidBill(db: DB, orgId: string, visitId: string, reasonInp
       const count = used.filter((id) => id === cpId).length;
       await tx.update(customerPackages).set({ sessionsLeft: sql`${customerPackages.sessionsLeft} + ${count}` }).where(and(eq(customerPackages.orgId, orgId), eq(customerPackages.id, cpId)));
     }
-    const due = duesBalance(dues);
+    // Money the owner had given up on was never paid, so it does not come back to the client.
+    const due = duesBalance(dues) - writtenOffOf(v.id, book.map((d) => ({ ...d, at: d.createdAt.getTime() })));
     if (due > 0) await addDue(tx, { orgId, customerId: v.customerId, visitId: v.id, amount: -due, reason: "void", note: reason }, now, actor);
     // The client did not come back through this bill after all.
     await tx.update(rebookNudges).set({ bookedVisitId: null, recoveredPaise: 0 }).where(and(eq(rebookNudges.orgId, orgId), eq(rebookNudges.bookedVisitId, v.id)));

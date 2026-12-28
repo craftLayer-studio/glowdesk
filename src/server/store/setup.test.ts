@@ -1,11 +1,12 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { istDate, istDateTime, READY_MENU, SHOP_DEFAULTS, type ShopType } from "@/domain";
 import type { DB } from "../db/client";
 import { createMemoryDb } from "../db/pglite";
 import * as t from "../db/schema";
 import { bookAppointment, checkout, listPlans, runSetup, setupState, slots, updateSettings, type Actor, type SetupInput } from ".";
 import { newId } from "./ids";
+import { menuRows } from "@/components/setup/types";
 import { createTestShop } from "./test-shop";
 
 let db: DB;
@@ -79,6 +80,23 @@ describe("ready shop setup", () => {
     expect((await teamOf(orgId)).map((s) => [s.name, s.commissionValue]).sort()).toEqual([["Raju", 50], ["Salim", 45]]);
     const [org] = await db.select().from(t.orgs).where(eq(t.orgs.id, orgId));
     expect(org).toMatchObject({ duesLimitPaise: 70_000, chairs: 3 });
+  });
+
+  it("leaves the chairs and the dues limit of a shop that worked before setup existed", async () => {
+    await runSetup(db, orgId, defaults("barbershop"), new Date(), owner);
+    await db.update(t.orgs).set({ setupDoneAt: null, duesLimitPaise: 70_000, chairs: 3 }).where(eq(t.orgs.id, orgId));
+    await runSetup(db, orgId, defaults("barbershop"), new Date(), owner);
+    const [org] = await db.select().from(t.orgs).where(eq(t.orgs.id, orgId));
+    expect(org).toMatchObject({ duesLimitPaise: 70_000, chairs: 3 });
+    expect(org.setupDoneAt).not.toBeNull();
+  });
+
+  it("does not tick a service that the owner removed", async () => {
+    await runSetup(db, orgId, defaults("barbershop"), new Date(), owner);
+    await db.update(t.services).set({ active: false }).where(and(eq(t.services.orgId, orgId), eq(t.services.name, "Haircut")));
+    const rows = menuRows("barbershop", await setupState(db, orgId));
+    expect(rows.find((r) => r.name === "Haircut")!.isOn).toBe(false);
+    expect(rows.filter((r) => r.isOn)).toHaveLength(7);
   });
 
   it("saves once when the button is tapped twice", async () => {

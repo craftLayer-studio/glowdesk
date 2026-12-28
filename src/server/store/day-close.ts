@@ -126,9 +126,9 @@ async function tipsIn(conn: Conn, orgId: string, from: Date, to: Date): Promise<
 async function duesIn(conn: Conn, orgId: string, from: Date, to: Date): Promise<DayTotals["dues"]> {
   const rows = await conn.select().from(duesLedger).where(and(eq(duesLedger.orgId, orgId), within(duesLedger.createdAt, from, to)));
   const sum = (isWanted: (r: (typeof rows)[number]) => boolean) => rows.reduce((s, r) => s + (isWanted(r) ? r.amount : 0), 0);
-  // A "void" row takes back a due (minus) or a due payment (plus).
+  // A "void" row takes back the due of a bill (minus), a due payment (plus), or money given back (minus, with the payment).
   return {
-    given: sum((r) => r.reason === "bill" || (r.reason === "void" && r.amount < 0)),
+    given: sum((r) => r.reason === "bill" || (r.reason === "void" && r.visitId !== null)),
     collected: 0 - sum((r) => (r.reason === "payment" && r.amount < 0) || (r.reason === "void" && r.amount > 0)),
     writtenOff: 0 - sum((r) => r.reason === "write_off"),
   };

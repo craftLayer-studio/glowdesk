@@ -17,6 +17,8 @@ export interface AwaitingBill {
   customerName: string;
   total: number;
   upiPaise: number;
+  /** The part of `upiPaise` that is for the barber. */
+  tipPaise: number;
   at: number;
 }
 
@@ -76,7 +78,7 @@ function FinishDialog({ bill, isDemo, isOwner, onClose, onDone }: { bill: Awaiti
         <VStack gap={2}>
           <Text type="label">The UPI payment did not come? The client paid another way:</Text>
           <HStack gap={2} wrap="wrap">
-            <Button label={`Took ${formatINR(bill.upiPaise)} in cash`} isDisabled={busy} onClick={() => finish({ how: "cash" })} />
+            <Button label={bill.tipPaise > 0 ? `Took ${formatINR(bill.upiPaise - bill.tipPaise)} in cash, and the barber got the ${formatINR(bill.tipPaise)} tip` : `Took ${formatINR(bill.upiPaise)} in cash`} isDisabled={busy} onClick={() => finish({ how: "cash" })} />
             <Button label={`Took ${formatINR(bill.upiPaise)} by card`} isDisabled={busy} onClick={() => finish({ how: "card" })} />
             <Button label={isOwner && isDueRefused ? "Put it on dues anyway" : "Put it on dues"} variant="ghost" isDisabled={busy} onClick={() => finish({ how: "due" })} />
           </HStack>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { duesBalance, openDues, type DueEntry } from "./dues";
+import { duesBalance, openDues, writtenOffOf, type DueEntry } from "./dues";
 
 const e = (id: string, at: number, amount: number, reason: DueEntry["reason"], visitId: string | null = null): DueEntry => ({ id, at, amount, reason, visitId });
 
@@ -23,5 +23,27 @@ describe("dues", () => {
   });
   it("counts a write-off like a payment", () => {
     expect(openDues([e("a", 1, 20_000, "bill", "v1"), e("w", 2, -20_000, "write_off")])).toEqual([]);
+  });
+});
+
+describe("the part of a bill that was written off", () => {
+  const paid = (id: string, at: number, amount: number, reason: DueEntry["reason"], paymentId: string) => ({ ...e(id, at, amount, reason), paymentId });
+  const plain = (...entry: Parameters<typeof e>) => ({ ...e(...entry), paymentId: null });
+
+  it("is what the client did not pay", () => {
+    const book = [plain("a", 1, 30_000, "bill", "v1"), paid("p", 2, -10_000, "payment", "p1"), plain("w", 3, -20_000, "write_off")];
+    expect(writtenOffOf("v1", book)).toBe(20_000);
+  });
+  it("belongs to the due that was open at that time, not to an older bill that was paid", () => {
+    const book = [plain("a", 1, 30_000, "bill", "v1"), paid("p", 2, -30_000, "payment", "p1"), plain("b", 3, 20_000, "bill", "v2"), plain("w", 4, -20_000, "write_off")];
+    expect([writtenOffOf("v1", book), writtenOffOf("v2", book)]).toEqual([0, 20_000]);
+  });
+  it("does not count a payment that was cancelled", () => {
+    const book = [plain("a", 1, 30_000, "bill", "v1"), paid("p", 2, -30_000, "payment", "p1"), paid("x", 3, 30_000, "void", "p1"), plain("w", 4, -30_000, "write_off")];
+    expect(writtenOffOf("v1", book)).toBe(30_000);
+  });
+  it("uses money from a cancelled bill first", () => {
+    const book = [plain("a", 1, 30_000, "bill", "v1"), paid("p", 2, -30_000, "payment", "p1"), plain("x", 3, -30_000, "void", "v1"), plain("b", 4, 50_000, "bill", "v2"), plain("w", 5, -20_000, "write_off")];
+    expect(writtenOffOf("v2", book)).toBe(20_000);
   });
 });
