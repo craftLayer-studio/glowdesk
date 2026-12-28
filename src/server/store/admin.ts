@@ -1,4 +1,5 @@
 import { and, asc, desc, eq } from "drizzle-orm";
+import { isValidGstin, normaliseGstin } from "@/domain";
 import type { DB } from "../db/client";
 import { membershipPlans, orgs, outbox, packages, services, stylists } from "../db/schema";
 import { notFound, StoreError } from "./errors";
@@ -17,7 +18,6 @@ export interface SettingsInput {
   chairs: number;
   openMinute: number;
   closeMinute: number;
-  gstPercent: number;
   gstin: string;
   upiVpa: string;
   googleReviewUrl: string;
@@ -27,10 +27,11 @@ export interface SettingsInput {
 export async function updateSettings(db: DB, orgId: string, s: SettingsInput) {
   if (s.chairs < 1 || s.chairs > 50) throw new StoreError("Chairs must be 1 to 50");
   if (s.openMinute < 0 || s.closeMinute > 1440 || s.closeMinute <= s.openMinute) throw new StoreError("Closing time must be after opening time");
-  if (![0, 5, 12, 18].includes(s.gstPercent)) throw new StoreError("GST must be 0, 5, 12 or 18 percent");
+  const gstin = normaliseGstin(s.gstin);
+  if (gstin && !isValidGstin(gstin)) throw new StoreError("This GSTIN is not valid. Check all 15 characters, or leave it empty if your salon is not registered for GST");
   if (s.googleReviewUrl && !/^https:\/\//.test(s.googleReviewUrl)) throw new StoreError("Google review link must start with https://");
   if (s.upiVpa && !/^[\w.-]{2,}@[\w.-]{2,}$/.test(s.upiVpa)) throw new StoreError("UPI ID looks wrong (name@bank)");
-  await db.update(orgs).set(s).where(eq(orgs.id, orgId));
+  await db.update(orgs).set({ ...s, gstin }).where(eq(orgs.id, orgId));
   return { ok: true };
 }
 

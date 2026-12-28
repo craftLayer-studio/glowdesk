@@ -1,5 +1,5 @@
 import { and, desc, eq, gt, gte, inArray, isNull, sql } from "drizzle-orm";
-import { DAY_MS, formatINR, isRecovered, priceVisit, RECOVERY_WINDOW_DAYS, saleCommission, upiLink, type PaymentMethod } from "@/domain";
+import { billHeading, canClaimRecovery, DAY_MS, formatINR, isRecovered, isValidGstin, normaliseGstin, priceVisit, RECOVERY_WINDOW_DAYS, saleCommission, serviceGstPercent, upiLink, type PaymentMethod } from "@/domain";
 import type { Conn, DB } from "../db/client";
 import {
   appointments,
@@ -30,6 +30,8 @@ export interface CheckoutInput {
   method: PaymentMethod;
   appointmentId?: string;
   queueEntryId?: string;
+  /** UPI only: the amount staff saw arrive. Never used as the price, only checked against the server's total. */
+  receivedPaise?: number;
 }
 
 async function loadContext(conn: Conn, orgId: string, input: CheckoutInput, now: Date) {
@@ -62,12 +64,17 @@ async function loadContext(conn: Conn, orgId: string, input: CheckoutInput, now:
     services: lines,
     packages: owned.map((o) => ({ id: o.cp.id, serviceId: o.serviceId, sessionsLeft: o.cp.sessionsLeft, expiresAt: o.cp.expiresAt.getTime(), sessionValue: Math.round(o.cp.pricePaise / o.sessions) })),
     membership: membership ? { id: membership.id, discountPercent: membership.discountPercent, walletBalance: membership.walletBalancePaise, expiresAt: membership.expiresAt.getTime() } : null,
-    gstPercent: org.gstPercent,
+    gstPercent: serviceGstPercent(org.gstin),
     rule: { type: stylist.commissionType, serviceValue: stylist.commissionValue, packagePercent: stylist.packagePercent },
     method: input.method,
     now: now.getTime(),
   });
   return { org, customer, stylist, bill, membership, serviceMinutes: lines.reduce((s, l) => s + l.durationMin, 0) };
+}
+
+/** What the bill is called, and the GSTIN printed on it (null when the salon may not collect GST). */
+function billDocument(org: { gstin: string }) {
+  return { heading: billHeading(org.gstin), gstin: isValidGstin(org.gstin) ? normaliseGstin(org.gstin) : null };
 }
 
 function wrapBillError<T>(fn: () => Promise<T>): Promise<T> {
@@ -77,20 +84,40 @@ function wrapBillError<T>(fn: () => Promise<T>): Promise<T> {
   });
 }
 
-/** Price a bill without saving (for the checkout preview). Server-side prices only. */
+/**
+ * Price a bill without saving (for the checkout preview). Server-side prices only.
+ * For UPI it also gives the payment link for the exact amount, so the client pays before the bill is saved.
+ */
 export async function previewCheckout(db: DB, orgId: string, input: CheckoutInput, now = new Date()) {
-  return wrapBillError(async () => (await loadContext(db, orgId, input, now)).bill);
+  return wrapBillError(async () => {
+    const { org, bill } = await loadContext(db, orgId, input, now);
+    const payable = input.method === "upi" && org.upiVpa !== "" && bill.total > 0;
+    return {
+      ...billDocument(org),
+      bill,
+      upiLink: payable ? upiLink({ vpa: org.upiVpa, payeeName: org.name, amount: bill.total, note: "Salon bill" }) : null,
+    };
+  });
+}
+
+/** A UPI bill is saved only when staff confirm that the exact amount arrived. */
+function requireUpiReceived(input: CheckoutInput, total: number) {
+  if (input.method !== "upi" || input.receivedPaise === total) return;
+  if (input.receivedPaise === undefined) throw new StoreError("Show the UPI QR first, then tap Received. If you see no QR, reload this page", 409);
+  throw new StoreError(`Not saved: the bill is now ${formatINR(total)}, not ${formatINR(input.receivedPaise)}. Tell the client and show the new QR`, 409);
 }
 
 /**
  * Close a visit: save the bill and lines, use package sessions, debit the wallet,
- * close the appointment or queue entry, credit any open rebooking nudge as recovered,
- * and send the bill plus a review request (if the client allowed service updates).
+ * close the appointment or queue entry, credit any open rebooking nudge as recovered (demo salon only),
+ * and write the bill plus a review request to the outbox (if the client allowed service updates).
  */
 export async function checkout(db: DB, orgId: string, input: CheckoutInput, now = new Date()) {
   return wrapBillError(() =>
     db.transaction(async (tx) => {
       const { org, customer, stylist, bill, membership, serviceMinutes } = await loadContext(tx, orgId, input, now);
+      requireUpiReceived(input, bill.total);
+      const document = billDocument(org);
       if (input.appointmentId) {
         const [a] = await tx.select().from(appointments).where(and(eq(appointments.orgId, orgId), eq(appointments.id, input.appointmentId)));
         if (!a || a.customerId !== customer.id) throw notFound("Appointment");
@@ -146,7 +173,7 @@ export async function checkout(db: DB, orgId: string, input: CheckoutInput, now 
         .limit(1);
       let recovered = 0;
       if (nudge && isRecovered(nudge.sentAt.getTime(), now.getTime())) {
-        recovered = bill.total;
+        recovered = canClaimRecovery(org) ? bill.total : 0;
         await tx.update(rebookNudges).set({ bookedVisitId: visitId, recoveredPaise: recovered }).where(and(eq(rebookNudges.orgId, orgId), eq(rebookNudges.id, nudge.id)));
       }
       const consent = (await consentFor(tx, orgId, [customer.id])).get(customer.id)!;
@@ -160,16 +187,16 @@ export async function checkout(db: DB, orgId: string, input: CheckoutInput, now 
           purpose: "utility",
           template: "bill_and_review",
           toPhone: customer.phone,
-          body: `Thank you for visiting ${org.name}, ${customer.name.split(" ")[0]}. Bill #${n + 1}: ${formatINR(bill.total)} paid by ${input.method.toUpperCase()}. How was your visit with ${stylist.name}? Rate us: ${appUrl()}/r/${reviewToken}`,
+          body: `Thank you for visiting ${org.name}, ${customer.name.split(" ")[0]}. ${document.heading} #${n + 1}: ${formatINR(bill.total)} paid by ${input.method.toUpperCase()}. How was your visit with ${stylist.name}? Rate us: ${appUrl()}/r/${reviewToken}`,
         });
       }
       return {
         visitId,
         billNo: n + 1,
+        ...document,
         bill,
         recoveredPaise: recovered,
         reviewUrl: `${appUrl()}/r/${reviewToken}`,
-        upiLink: input.method === "upi" && org.upiVpa ? upiLink({ vpa: org.upiVpa, payeeName: org.name, amount: bill.total, note: `Bill ${n + 1}` }) : null,
       };
     }),
   );

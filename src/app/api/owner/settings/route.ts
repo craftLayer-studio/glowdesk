@@ -21,7 +21,6 @@ export async function POST(request: Request) {
       chairs: int(b, "chairs", 1, 50),
       openMinute: int(b, "openMinute", 0, 1440),
       closeMinute: int(b, "closeMinute", 0, 1440),
-      gstPercent: int(b, "gstPercent", 0, 28),
       gstin: text(b, "gstin", 30),
       upiVpa: text(b, "upiVpa", 60),
       googleReviewUrl: text(b, "googleReviewUrl", 300),

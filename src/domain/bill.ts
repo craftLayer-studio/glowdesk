@@ -62,6 +62,7 @@ export function priceVisit(input: {
   services: readonly BillService[];
   packages: readonly OwnedPackage[];
   membership: ActiveMembership | null;
+  /** From serviceGstPercent(). */
   gstPercent: number;
   rule: CommissionRule;
   method: PaymentMethod;

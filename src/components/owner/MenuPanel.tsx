@@ -12,7 +12,7 @@ import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Table } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { formatINR } from "@/domain";
+import { formatINR, SALON_SERVICE_GST_PERCENT } from "@/domain";
 import { postJson, useLive } from "@/lib/live";
 
 type Service = {
@@ -74,7 +74,7 @@ export function MenuPanel() {
             <TextInput label="Name" value={edit.name} onChange={(name) => setEdit({ ...edit, name })} />
             <TextInput label="Category" value={edit.category} onChange={(category) => setEdit({ ...edit, category })} />
             <Selector label="For" options={[{ value: "unisex", label: "Everyone" }, { value: "women", label: "Women" }, { value: "men", label: "Men" }]} value={edit.gender} onChange={(g) => g && setEdit({ ...edit, gender: g as Service["gender"] })} />
-            <NumberInput label="Price (₹, before GST)" value={edit.pricePaise / 100} min={0} onChange={(v) => setEdit({ ...edit, pricePaise: Math.round(v * 100) })} />
+            <NumberInput label="Price (₹)" description={`If your salon has a GSTIN, ${SALON_SERVICE_GST_PERCENT}% GST is added to this on the bill.`} value={edit.pricePaise / 100} min={0} onChange={(v) => setEdit({ ...edit, pricePaise: Math.round(v * 100) })} />
             <NumberInput label="Duration" units="min" value={edit.durationMin} isIntegerOnly min={5} max={480} onChange={(durationMin) => setEdit({ ...edit, durationMin })} />
             <NumberInput label="Rebook nudge after" description="Days until the client usually needs this again. 0 turns nudges off." units="days" value={edit.cycleDays} isIntegerOnly min={0} max={365} onChange={(cycleDays) => setEdit({ ...edit, cycleDays })} />
             <NumberInput label="Commission override" description="Leave empty to use each stylist's own rule." units="%" value={edit.commissionOverridePercent} hasClear isIntegerOnly min={0} max={100} onChange={(v) => setEdit({ ...edit, commissionOverridePercent: Number.isFinite(v) ? v : null })} />

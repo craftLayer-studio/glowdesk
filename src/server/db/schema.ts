@@ -14,6 +14,7 @@ export const orgs = pgTable("orgs", {
   chairs: integer("chairs").notNull(),
   openMinute: integer("open_minute").notNull(),
   closeMinute: integer("close_minute").notNull(),
+  /** Not used for new bills: serviceGstPercent() decides the rate from the GSTIN. */
   gstPercent: integer("gst_percent").notNull().default(18),
   gstin: text("gstin").notNull().default(""),
   upiVpa: text("upi_vpa").notNull().default(""),
@@ -247,6 +248,7 @@ export const reviews = pgTable("reviews", {
   token: text("token").notNull(),
   rating: integer("rating"),
   comment: text("comment").notNull().default(""),
+  /** Only on old rows. Every rating now gets the same Google link. */
   route: text("route", { enum: ["google", "private"] }),
   requestedAt: ts("requested_at").notNull().defaultNow(),
   answeredAt: ts("answered_at"),

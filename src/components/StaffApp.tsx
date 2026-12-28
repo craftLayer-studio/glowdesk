@@ -197,6 +197,7 @@ export function StaffApp() {
         target={checkout}
         services={data.services}
         stylists={data.stylists}
+        isDemo={data.salon.isDemo}
         onClose={(changed) => {
           setCheckout(null);
           if (changed) refresh();

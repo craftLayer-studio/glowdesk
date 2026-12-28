@@ -130,16 +130,16 @@ describe("checkout, packages and memberships", () => {
     const f = await floor(db, orgId);
     const inChair = f.queue.find((q) => q.status === "in_chair")!;
     const preview = await previewCheckout(db, orgId, { customerId: inChair.customerId, stylistId: inChair.stylistId!, serviceIds: [inChair.serviceId], method: "upi" });
-    const res = await checkout(db, orgId, { customerId: inChair.customerId, stylistId: inChair.stylistId!, serviceIds: [inChair.serviceId], method: "upi", queueEntryId: inChair.id });
-    expect(res.bill.total).toBe(preview.total);
-    expect(res.bill.gst).toBe(Math.round((res.bill.taxable * 18) / 100));
+    const res = await checkout(db, orgId, { customerId: inChair.customerId, stylistId: inChair.stylistId!, serviceIds: [inChair.serviceId], method: "upi", queueEntryId: inChair.id, receivedPaise: preview.bill.total });
+    expect(res.bill.total).toBe(preview.bill.total);
+    expect(res.bill.gst).toBe(Math.round((res.bill.taxable * 5) / 100));
     expect(res.bill.commission).toBeGreaterThan(0);
-    expect(res.upiLink).toMatch(/^upi:\/\/pay\?/);
+    expect(preview.upiLink).toMatch(/^upi:\/\/pay\?/);
     const [q] = await db.select().from(t.queueEntries).where(eq(t.queueEntries.id, inChair.id));
     expect(q.status).toBe("done");
     const token = res.reviewUrl.split("/r/")[1];
     const happy = await submitReview(db, token, 5, "Great");
-    expect(happy.route).toBe("google");
+    expect(happy.googleUrl).toMatch(/^https:/);
     await expect(submitReview(db, token, 1, "again")).rejects.toMatchObject({ status: 409 });
   });
 

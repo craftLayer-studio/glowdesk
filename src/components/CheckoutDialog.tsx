@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { XMarkIcon } from "@heroicons/react/20/solid";
+import { AspectRatio } from "@astryxdesign/core/AspectRatio";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Button } from "@astryxdesign/core/Button";
@@ -13,7 +14,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Table } from "@astryxdesign/core/Table";
-import { formatINR, type Bill, type PaymentMethod } from "@/domain";
+import { formatINR, SALON_SERVICE_GST_PERCENT, type Bill, type BillHeading, type PaymentMethod } from "@/domain";
 import { postJson } from "@/lib/live";
 
 export interface CheckoutTarget {
@@ -25,12 +26,65 @@ export interface CheckoutTarget {
   queueEntryId?: string;
 }
 
-interface Result {
-  billNo: number;
+/** A priced bill. `gstin` is null when the salon is not registered, and then nothing about tax is shown. */
+interface Priced {
+  heading: BillHeading;
+  gstin: string | null;
   bill: Bill;
+}
+
+interface Preview extends Priced {
+  /** The stylist, services and method it was priced for. */
+  key: string;
+  upiLink: string | null;
+  upiQr: string | null;
+}
+
+interface Result extends Priced {
+  billNo: number;
   recoveredPaise: number;
   reviewUrl: string;
-  upiLink: string | null;
+}
+
+function BillTotals({ bill, gstin }: Pick<Priced, "bill" | "gstin">) {
+  return (
+    <VStack gap={1}>
+      <HStack hAlign="between"><Text color="secondary">Subtotal</Text><Text hasTabularNumbers>{formatINR(bill.subtotal)}</Text></HStack>
+      {bill.discount > 0 && <HStack hAlign="between"><Text color="secondary">Discounts and packages</Text><Text hasTabularNumbers>-{formatINR(bill.discount)}</Text></HStack>}
+      {gstin && <HStack hAlign="between"><Text color="secondary">GST ({SALON_SERVICE_GST_PERCENT}%)</Text><Text hasTabularNumbers>{formatINR(bill.gst)}</Text></HStack>}
+      <Divider />
+      <HStack hAlign="between"><Text weight="bold">Total</Text><Text weight="bold" hasTabularNumbers>{formatINR(bill.total)}</Text></HStack>
+    </VStack>
+  );
+}
+
+/** The client pays first. Nothing is saved until staff tap "Received". */
+function UpiStep(props: { preview: Preview; isDemo: boolean; isBusy: boolean; onReceived: () => void; onBack: () => void }) {
+  const total = formatINR(props.preview.bill.total);
+  return (
+    <VStack gap={3} hAlign="center">
+      <Heading level={2}>{total} by UPI</Heading>
+      {props.preview.upiQr && props.preview.upiLink ? (
+        <>
+          <VStack width="100%" maxWidth={240}>
+            <AspectRatio ratio={1} fit="contain">
+              {/* eslint-disable-next-line @next/next/no-img-element -- inline SVG data URI, nothing to optimise */}
+              <img src={props.preview.upiQr} alt={`UPI QR code to pay ${total}`} />
+            </AspectRatio>
+          </VStack>
+          <Text>Ask the client to scan and pay. <Link href={props.preview.upiLink}>Open UPI app</Link></Text>
+          {props.isDemo && <Banner status="warning" title="Demo: do not pay" description="This UPI ID is made up." />}
+        </>
+      ) : (
+        <Text justify="center">No UPI ID is saved in Settings. Ask the client to pay {total} on your own QR.</Text>
+      )}
+      <Text type="supporting" color="secondary" justify="center">Check that the money is in your UPI app. The bill is not saved until you tap Received.</Text>
+      <HStack gap={2} wrap="wrap" hAlign="center">
+        <Button label="Back" variant="secondary" size="lg" isDisabled={props.isBusy} onClick={props.onBack} />
+        <Button label={`Received ${total}`} variant="primary" size="lg" isLoading={props.isBusy} onClick={props.onReceived} />
+      </HStack>
+    </VStack>
+  );
 }
 
 export function CheckoutDialog(props: {
@@ -38,24 +92,29 @@ export function CheckoutDialog(props: {
   onClose: (changed: boolean) => void;
   services: { id: string; name: string; pricePaise: number }[];
   stylists: { id: string; name: string }[];
+  isDemo: boolean;
 }) {
   const { target } = props;
   const [serviceIds, setServiceIds] = useState<string[]>(target?.serviceIds ?? []);
   const [stylistId, setStylistId] = useState<string | null>(target?.stylistId ?? null);
   const [method, setMethod] = useState<PaymentMethod>("upi");
-  const [preview, setPreview] = useState<Bill | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [isCollecting, setCollecting] = useState(false);
+  const [previewRound, setPreviewRound] = useState(0);
   const [error, setError] = useState<string>();
+  const [saveError, setSaveError] = useState<string>();
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const key = [stylistId, method, ...serviceIds].join("|");
   const canPreview = Boolean(target && stylistId && serviceIds.length > 0 && !result);
   useEffect(() => {
     if (!target || !stylistId || serviceIds.length === 0 || result) return;
     let alive = true;
-    postJson<{ bill: Bill }>("/api/staff/checkout", { preview: true, customerId: target.customerId, stylistId, serviceIds, method })
+    postJson<Omit<Preview, "key">>("/api/staff/checkout", { preview: true, customerId: target.customerId, stylistId, serviceIds, method })
       .then((r) => {
         if (alive) {
-          setPreview(r.bill);
+          setPreview({ ...r, key });
           setError(undefined);
         }
       })
@@ -68,11 +127,16 @@ export function CheckoutDialog(props: {
     return () => {
       alive = false;
     };
-  }, [target, stylistId, serviceIds, method, result]);
+  }, [target, stylistId, serviceIds, method, key, result, previewRound]);
+
+  const shown = canPreview ? preview : null;
+  const isPriced = shown?.key === key;
+  const needsQr = method === "upi" && shown !== null && shown.bill.total > 0;
 
   async function confirm() {
-    if (!target || !stylistId) return;
+    if (!target || !stylistId || !shown) return;
     setBusy(true);
+    setSaveError(undefined);
     try {
       const r = await postJson<Result>("/api/staff/checkout", {
         customerId: target.customerId,
@@ -81,40 +145,42 @@ export function CheckoutDialog(props: {
         method,
         appointmentId: target.appointmentId,
         queueEntryId: target.queueEntryId,
+        receivedPaise: method === "upi" ? shown.bill.total : undefined,
       });
       setResult(r);
     } catch (e) {
-      setError((e as Error).message);
+      setSaveError((e as Error).message);
+      // The price may have changed since the QR was shown: go back and price it again.
+      setCollecting(false);
+      setPreviewRound((n) => n + 1);
     } finally {
       setBusy(false);
     }
   }
 
-  const shown = canPreview ? preview : null;
-  const lines = (shown?.lines ?? []).map((l, i) => ({ ...l, id: `${l.serviceId}-${i}` }));
+  const lines = (shown?.bill.lines ?? []).map((l, i) => ({ ...l, id: `${l.serviceId}-${i}` }));
 
   return (
     <Dialog isOpen={target !== null} onOpenChange={(o) => !o && props.onClose(result !== null)} width={560} purpose="form">
-      <DialogHeader title={result ? `Bill #${result.billNo}` : `Checkout: ${target?.customerName ?? ""}`} onOpenChange={(o) => !o && props.onClose(result !== null)} />
+      <DialogHeader title={result ? `${result.heading} #${result.billNo}` : `Checkout: ${target?.customerName ?? ""}`} onOpenChange={(o) => !o && props.onClose(result !== null)} />
       <VStack gap={4} padding={4}>
-        {error && <Banner status="error" title={error} />}
+        {(saveError ?? error) && <Banner status="error" title={saveError ?? error} />}
         {result ? (
           <VStack gap={3}>
             <Heading level={2}>{formatINR(result.bill.total)} paid by {method.toUpperCase()}</Heading>
+            {result.gstin && <Text color="secondary">GSTIN {result.gstin}</Text>}
+            <BillTotals bill={result.bill} gstin={result.gstin} />
             <Text color="secondary">
-              Stylist commission on this bill: {formatINR(result.bill.commission)}. Bill and review request sent to the client on WhatsApp (simulated outbox).
+              Stylist commission on this bill: {formatINR(result.bill.commission)}. WhatsApp is not connected yet, so nothing was sent to the client.
             </Text>
-            {result.recoveredPaise > 0 && <Banner status="success" title={`Recovered revenue: ${formatINR(result.recoveredPaise)}`} description="This client came back within 14 days of a GlowDesk rebooking nudge." />}
-            {result.upiLink && (
-              <Text>
-                UPI payment link: <Link href={result.upiLink}>Open UPI app</Link>
-              </Text>
-            )}
+            {result.recoveredPaise > 0 && <Banner status="success" title={`Recovered revenue (demo data): ${formatINR(result.recoveredPaise)}`} description="This client came back within 14 days of a simulated nudge. No real message was sent." />}
             <Text type="supporting" color="secondary">
-              Demo: open the client&apos;s <Link href={result.reviewUrl} target="_blank">review link</Link>.
+              Share the client&apos;s <Link href={result.reviewUrl} target="_blank">review link</Link> yourself.
             </Text>
             <Button label="Done" variant="primary" onClick={() => props.onClose(true)} />
           </VStack>
+        ) : isCollecting && shown ? (
+          <UpiStep preview={shown} isDemo={props.isDemo} isBusy={busy} onReceived={confirm} onBack={() => setCollecting(false)} />
         ) : (
           <>
             <Selector label="Stylist" options={props.stylists.map((s) => ({ value: s.id, label: s.name }))} value={stylistId ?? undefined} onChange={setStylistId} placeholder="Who did the work?" />
@@ -170,15 +236,25 @@ export function CheckoutDialog(props: {
             </SegmentedControl>
             {shown && (
               <VStack gap={1}>
-                <HStack hAlign="between"><Text color="secondary">Subtotal</Text><Text hasTabularNumbers>{formatINR(shown.subtotal)}</Text></HStack>
-                {shown.discount > 0 && <HStack hAlign="between"><Text color="secondary">Discounts and packages</Text><Text hasTabularNumbers>-{formatINR(shown.discount)}</Text></HStack>}
-                <HStack hAlign="between"><Text color="secondary">GST</Text><Text hasTabularNumbers>{formatINR(shown.gst)}</Text></HStack>
-                <Divider />
-                <HStack hAlign="between"><Text weight="bold">Total</Text><Text weight="bold" hasTabularNumbers>{formatINR(shown.total)}</Text></HStack>
-                <HStack hAlign="between"><Text type="supporting" color="secondary">Stylist commission</Text><Text type="supporting" hasTabularNumbers>{formatINR(shown.commission)}</Text></HStack>
+                <Text type="label">{shown.heading}</Text>
+                <BillTotals bill={shown.bill} gstin={shown.gstin} />
+                <HStack hAlign="between"><Text type="supporting" color="secondary">Stylist commission</Text><Text type="supporting" hasTabularNumbers>{formatINR(shown.bill.commission)}</Text></HStack>
               </VStack>
             )}
-            <Button label={shown ? `Take ${formatINR(shown.total)}` : "Take payment"} variant="primary" size="lg" isDisabled={!shown} isLoading={busy} onClick={confirm} />
+            {needsQr ? (
+              <Button
+                label={`Show UPI QR for ${formatINR(shown.bill.total)}`}
+                variant="primary"
+                size="lg"
+                isDisabled={!isPriced}
+                onClick={() => {
+                  setSaveError(undefined);
+                  setCollecting(true);
+                }}
+              />
+            ) : (
+              <Button label={shown ? `Take ${formatINR(shown.bill.total)}` : "Take payment"} variant="primary" size="lg" isDisabled={!isPriced} isLoading={busy} onClick={confirm} />
+            )}
           </>
         )}
       </VStack>

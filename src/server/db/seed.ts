@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { DAY_MS, MINUTE_MS, NOTICE_VERSION, istDate, istDateTime, priceVisit, startOfDayIST } from "@/domain";
+import { DAY_MS, MINUTE_MS, NOTICE_VERSION, istDate, istDateTime, priceVisit, serviceGstPercent, startOfDayIST } from "@/domain";
 import type { DB } from "./client";
 import * as t from "./schema";
 import { newId, newToken } from "../store/ids";
@@ -22,6 +22,9 @@ export { DEMO };
 const WOMEN = ["Neha", "Pooja", "Ananya", "Kavya", "Ritika", "Shruti", "Meera", "Isha", "Divya", "Aditi", "Sakshi", "Tanvi", "Nidhi", "Komal", "Payal", "Swati", "Riya", "Simran", "Bhavna", "Jyoti"];
 const MEN = ["Rohan", "Aman", "Vikas", "Karan", "Saurabh", "Nikhil", "Rahul", "Ankit", "Harsh", "Yash", "Deepak", "Manish", "Varun", "Gaurav", "Mohit", "Siddharth", "Abhishek", "Pranav", "Tushar", "Kunal"];
 const SURNAMES = ["Sharma", "Jain", "Agrawal", "Verma", "Patel", "Joshi", "Malviya", "Chouhan", "Solanki", "Tiwari", "Dubey", "Gupta", "Rathore", "Khandelwal", "Pandey", "Mishra", "Yadav", "Saxena", "Bhatt", "Kulkarni"];
+
+/** Made up: "ABCDE1234F" is a placeholder PAN. Only the check digit is real, so the demo shows tax invoices. */
+const DEMO_GSTIN = "23ABCDE1234F1Z8";
 
 export async function seedIfEmpty(db: DB) {
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(t.orgs);
@@ -49,8 +52,7 @@ export async function seedDemo(db: DB, nowMs = Date.now()) {
     chairs: 4,
     openMinute: OPEN,
     closeMinute: CLOSE,
-    gstPercent: 18,
-    gstin: "23ABCDE1234F1Z5 (demo)",
+    gstin: DEMO_GSTIN,
     upiVpa: "kesarglow.demo@upi",
     googleReviewUrl: "https://search.google.com/local/writereview?placeid=DEMO-PLACE-ID",
     followUpOffer: "Show this message for a free head massage with any service",
@@ -165,7 +167,7 @@ export async function seedDemo(db: DB, nowMs = Date.now()) {
         services,
         packages: [],
         membership: isGold ? { id: goldId, discountPercent: 10, walletBalance: 1e9, expiresAt: nowMs + DAY_MS } : null,
-        gstPercent: 18,
+        gstPercent: serviceGstPercent(DEMO_GSTIN),
         rule: { type: c.stylist.commissionType, serviceValue: c.stylist.commissionValue, packagePercent: c.stylist.packagePercent },
         method: isGold ? "wallet" : "cash",
         now: at,
@@ -224,7 +226,6 @@ export async function seedDemo(db: DB, nowMs = Date.now()) {
       token: newToken(),
       rating,
       comment: rating ? (rating >= 4 ? pick(comments.slice(0, 3).concat(comments[5])) : pick(comments.slice(3, 5))) : "",
-      route: rating === null ? null : rating >= 4 ? ("google" as const) : ("private" as const),
       requestedAt: v.createdAt as Date,
       answeredAt: rating ? new Date((v.createdAt as Date).getTime() + 3 * 3600_000) : null,
     };

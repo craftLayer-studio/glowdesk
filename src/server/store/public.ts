@@ -7,6 +7,7 @@ import {
   MINUTE_MS,
   queuePosition,
   routeReview,
+  serviceGstPercent,
   startOfDayIST,
   waitingOrder,
 } from "@/domain";
@@ -69,7 +70,7 @@ export async function publicSalon(db: DB, qrToken: string) {
   const waiting = waitingOrder(items);
   const nextEta = waiting.length === 0 ? 0 : (queuePosition([...items, { id: "_new", status: "waiting", joinedAt: Number.MAX_SAFE_INTEGER, durationMin: 0 }], "_new", team.length).etaMin ?? 0);
   return {
-    salon: { name: org.name, city: org.city, address: org.address, openMinute: org.openMinute, closeMinute: org.closeMinute, isDemo: org.isDemo, gstPercent: org.gstPercent },
+    salon: { name: org.name, city: org.city, address: org.address, openMinute: org.openMinute, closeMinute: org.closeMinute, isDemo: org.isDemo, gstPercent: serviceGstPercent(org.gstin) },
     services: menu.map((s) => ({ id: s.id, name: s.name, category: s.category, gender: s.gender, pricePaise: s.pricePaise, durationMin: s.durationMin })),
     stylists: team.map((s) => ({ id: s.id, name: s.name, title: s.title })),
     packages: pkgs.map((p) => ({ id: p.id, name: p.name, sessions: p.sessions, pricePaise: p.pricePaise, validityDays: p.validityDays })),
