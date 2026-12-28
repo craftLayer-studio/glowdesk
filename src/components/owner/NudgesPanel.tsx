@@ -24,15 +24,15 @@ export function NudgesPanel() {
         <VStack gap={0.5}>
           <Heading level={2}>Clients due for their next visit</Heading>
           <Text type="supporting" color="secondary">
-            Each service has a rebook cycle (Service menu tab). When it runs out, opted-in clients get a WhatsApp nudge; one follow-up after 7 days; at most {MAX_MARKETING_PER_30_DAYS} a month. A visit within {RECOVERY_WINDOW_DAYS} days counts as recovered revenue.
+            Each service has a rebook cycle (Service menu tab). When it runs out, GlowDesk writes a WhatsApp nudge for opted-in clients; one follow-up after 7 days; at most {MAX_MARKETING_PER_30_DAYS} a month. WhatsApp is not connected yet: nudges go to the outbox tab and no client gets them. In a real salon, only a visit within {RECOVERY_WINDOW_DAYS} days of a message that was really sent will count as recovered revenue.
           </Text>
         </VStack>
         <Button
-          label="Send due reminders and nudges"
+          label="Write due reminders and nudges"
           variant="primary"
           clickAction={async () => {
             const r = await postJson<{ nudges: number; reminders: number }>("/api/owner/nudges");
-            setMsg(`${r.nudges} rebooking nudges and ${r.reminders} booking reminders written to the WhatsApp outbox (simulated).`);
+            setMsg(`${r.nudges} rebooking nudges and ${r.reminders} booking reminders written to the outbox. Nothing was sent.`);
             refresh();
           }}
         />

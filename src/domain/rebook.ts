@@ -83,6 +83,15 @@ export function isRecovered(nudgeSentAt: number, visitAt: number): boolean {
   return visitAt >= nudgeSentAt && visitAt <= nudgeSentAt + RECOVERY_WINDOW_DAYS * DAY_MS;
 }
 
+/**
+ * May this salon's nudges claim recovered rupees? Only a message that somebody really sent may.
+ * Today every nudge stops in the simulated outbox, so a real salon claims nothing. The fictional
+ * demo salon may, and every screen that shows the figure labels it as demo data.
+ */
+export function canClaimRecovery(salon: { isDemo: boolean }): boolean {
+  return salon.isDemo;
+}
+
 /** Message text for a rebooking nudge (WhatsApp marketing template, simulated). */
 export function nudgeMessage(input: {
   clientName: string;

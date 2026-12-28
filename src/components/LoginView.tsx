@@ -26,7 +26,7 @@ export function LoginView({ next }: { next: string }) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
-  async function sendCode() {
+  async function getCode() {
     setError(undefined);
     setBusy(true);
     try {
@@ -68,8 +68,8 @@ export function LoginView({ next }: { next: string }) {
             {error && <Banner status="error" title={error} />}
             {step === "phone" ? (
               <>
-                <TextInput label="Mobile number" type="tel" inputMode="tel" value={phone} onChange={setPhone} placeholder="98260 00001" size="lg" onEnter={sendCode} />
-                <Button label="Send code" variant="primary" size="lg" isLoading={busy} onClick={sendCode} />
+                <TextInput label="Mobile number" type="tel" inputMode="tel" value={phone} onChange={setPhone} placeholder="98260 00001" size="lg" onEnter={getCode} />
+                <Button label="Get code" variant="primary" size="lg" isLoading={busy} onClick={getCode} />
                 <VStack gap={1}>
                   <Text type="supporting" color="secondary">Demo accounts</Text>
                   <HStack gap={2} wrap="wrap">
@@ -82,9 +82,9 @@ export function LoginView({ next }: { next: string }) {
             ) : (
               <>
                 {demoCode ? (
-                  <Banner status="info" title={`Demo code: ${demoCode}`} description="Shown on screen because this is a demo. A live salon gets it by SMS." />
+                  <Banner status="info" title={`Demo code: ${demoCode}`} description="Shown on screen because this is a demo. No SMS was sent." />
                 ) : (
-                  <Banner status="info" title="If this number has a staff account, a code is on its way." />
+                  <Banner status="warning" title="No SMS was sent" description="SMS is not connected yet. Check the number, or write to glowdesk@craftlayer.store for help signing in." />
                 )}
                 <TextInput label="6-digit code" inputMode="numeric" value={code} onChange={setCode} size="lg" autoComplete="one-time-code" onEnter={verify} hasAutoFocus />
                 <Button label="Sign in" variant="primary" size="lg" isLoading={busy} onClick={verify} />

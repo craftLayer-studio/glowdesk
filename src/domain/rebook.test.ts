@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRecovered, nudgeMessage, planNudges } from "./rebook";
+import { canClaimRecovery, isRecovered, nudgeMessage, planNudges } from "./rebook";
 import { DAY_MS } from "./time";
 
 const now = 100 * DAY_MS;
@@ -41,6 +41,10 @@ describe("recovery and message", () => {
     expect(isRecovered(0, 14 * DAY_MS)).toBe(true);
     expect(isRecovered(0, 15 * DAY_MS)).toBe(false);
     expect(isRecovered(10, 5)).toBe(false);
+  });
+  it("lets only the demo salon claim rupees while no message really goes out", () => {
+    expect(canClaimRecovery({ isDemo: true })).toBe(true);
+    expect(canClaimRecovery({ isDemo: false })).toBe(false);
   });
   it("writes a friendly nudge with an opt-out", () => {
     const text = nudgeMessage({ clientName: "Neha Sharma", serviceName: "Women's haircut", stylistName: "Imran", weeksSince: 6, salonName: "Demo Salon", link: "http://x", kind: "first", offer: null });

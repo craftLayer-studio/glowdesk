@@ -1,5 +1,5 @@
 import { and, eq, gte, lt } from "drizzle-orm";
-import { DAY_MS, formatINR, formatIST, reminderDue, startOfDayIST } from "@/domain";
+import { canClaimRecovery, DAY_MS, formatINR, formatIST, reminderDue, startOfDayIST } from "@/domain";
 import type { DB } from "../db/client";
 import { appointments, customers, orgs, rebookNudges, services, stylists, users, visits } from "../db/schema";
 import { messaging } from "../adapters/messaging";
@@ -43,7 +43,7 @@ export async function runReminders(db: DB, orgId: string, now = new Date()) {
   return { sent };
 }
 
-/** The owner's morning WhatsApp summary: today's bookings, clients due this week, yesterday's revenue and recovered revenue. */
+/** The owner's morning WhatsApp summary: today's bookings, clients due this week, yesterday's revenue and (demo salon only) recovered revenue. */
 export async function sendOwnerSummary(db: DB, orgId: string, now = new Date()) {
   const t = now.getTime();
   const today = startOfDayIST(t);
@@ -57,7 +57,8 @@ export async function sendOwnerSummary(db: DB, orgId: string, now = new Date()) 
   ]);
   const yRevenue = yesterday.reduce((s, v) => s + v.total, 0);
   const rec = recovered.reduce((s, n) => s + n.p, 0);
-  const body = `Good morning from GlowDesk. ${org.name}: ${todays.length} bookings today. ${due.length} clients due this week. Yesterday: ${formatINR(yRevenue)} from ${yesterday.length} visits. Recovered by nudges (30 days): ${formatINR(rec)}.`;
+  const recoveredLine = canClaimRecovery(org) ? ` Recovered by nudges (30 days, demo data): ${formatINR(rec)}.` : "";
+  const body = `Good morning from GlowDesk. ${org.name}: ${todays.length} bookings today. ${due.length} clients due this week. Yesterday: ${formatINR(yRevenue)} from ${yesterday.length} visits.${recoveredLine}`;
   for (const o of owners) {
     await messaging().send(db, { orgId, customerId: null, channel: "whatsapp", purpose: "utility", template: "owner_daily_summary", toPhone: o.phone, body });
   }

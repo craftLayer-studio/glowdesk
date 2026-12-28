@@ -24,7 +24,7 @@ export function MessagesPanel() {
         verticalAlign="top"
         emptyState={<Text color="secondary">No messages yet.</Text>}
         columns={[
-          { key: "createdAt", header: "Sent", renderCell: (m) => <Text>{formatIST(m.createdAt)}</Text> },
+          { key: "createdAt", header: "Written", renderCell: (m) => <Text>{formatIST(m.createdAt)}</Text> },
           { key: "toPhone", header: "To", renderCell: (m) => <VStack gap={0}><Text hasTabularNumbers>{formatPhone(m.toPhone)}</Text><Text type="supporting" color="secondary">{m.channel}</Text></VStack> },
           { key: "template", header: "Template", renderCell: (m) => <VStack gap={1}><Text>{m.template}</Text><Badge variant={PURPOSE[m.purpose]} label={m.purpose} /></VStack> },
           { key: "body", header: "Message", renderCell: (m) => <Text>{m.purpose === "otp" ? m.body.replace(/\d{6}/, "••••••") : m.body}</Text> },
