@@ -1,5 +1,7 @@
 # GlowDesk build spec
 
+> **Status, 29 December 2026:** the safety fixes that need no database change are done. Where this file says what the code does "today", it means the code before those fixes; the [README](../README.md) says what is built now. Features that need new tables are not built yet.
+
 This file turns [07 deep research](07-deep-research.md) into work. It was written on 2026-12-29 from reading the code, not the README. Figures marked **(estimate)** are our own choice and should be tuned in the pilot. Money is stored in integer paise. Times are IST. Every new table carries `org_id`.
 
 ## Gap table
