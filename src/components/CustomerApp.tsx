@@ -14,14 +14,14 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Selector } from "@astryxdesign/core/Selector";
 import { Table } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { formatINR, formatMinuteOfDay, formatTimeIST, istDate } from "@/domain";
+import { formatINR, formatMinuteOfDay, formatTimeIST, istDate, WEEK_DAYS } from "@/domain";
 import { ApiError, postJson, useLive } from "@/lib/live";
 import { savedTicket, saveTicket } from "@/lib/ticket";
 import { ConsentFields } from "./ConsentFields";
 import { SalonTitle } from "./Brand";
 
 interface Salon {
-  salon: { name: string; city: string; address: string; openMinute: number; closeMinute: number; isDemo: boolean; gstPercent: number };
+  salon: { name: string; city: string; address: string; openMinute: number; closeMinute: number; weeklyOffDay: number | null; isDemo: boolean; gstPercent: number };
   services: { id: string; name: string; category: string; gender: string; pricePaise: number; durationMin: number }[];
   stylists: { id: string; name: string; title: string }[];
   packages: { id: string; name: string; sessions: number; pricePaise: number; validityDays: number }[];
@@ -51,6 +51,7 @@ export function CustomerApp({ qr }: { qr: string }) {
   const [bounds] = useState(() => ({ min: istDate(Date.now()) as ISODate, max: istDate(Date.now() + 60 * 86_400_000) as ISODate }));
   const [date, setDate] = useState<ISODate>(bounds.min);
   const [slots, setSlots] = useState<number[] | null>(null);
+  const [closedOn, setClosedOn] = useState<string | null>(null);
   const [slot, setSlot] = useState<number | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -75,9 +76,11 @@ export function CustomerApp({ qr }: { qr: string }) {
         setSlot(null);
         if (Array.isArray(j.slots)) {
           setSlots(j.slots);
+          setClosedOn(j.closedOn);
           setError(undefined);
         } else {
           setSlots([]);
+          setClosedOn(null);
           setError(j.error);
         }
       })
@@ -149,7 +152,7 @@ export function CustomerApp({ qr }: { qr: string }) {
               {data ? <SalonTitle name={data.salon.name} isDemo={data.salon.isDemo} /> : <Text>Loading…</Text>}
               {data && (
                 <Text type="supporting" color="secondary">
-                  {data.salon.address} · Open {formatMinuteOfDay(data.salon.openMinute)} to {formatMinuteOfDay(data.salon.closeMinute)}
+                  {data.salon.address} · Open {formatMinuteOfDay(data.salon.openMinute)} to {formatMinuteOfDay(data.salon.closeMinute)}{data.salon.weeklyOffDay === null ? "" : `, closed on ${WEEK_DAYS[data.salon.weeklyOffDay]}`}
                 </Text>
               )}
             </VStack>
@@ -196,7 +199,7 @@ export function CustomerApp({ qr }: { qr: string }) {
                     {slots === null ? (
                       <Text color="secondary">Loading…</Text>
                     ) : slots.length === 0 ? (
-                      <Text color="secondary">No free times that day. Try another date or stylist.</Text>
+                      <Text color="secondary">{closedOn ? `We are closed on ${closedOn}. Pick another date.` : "No free times that day. Try another date or stylist."}</Text>
                     ) : (
                       <Grid columns={{ minWidth: 88, repeat: "fill" }} gap={2}>
                         {slots.map((s) => (

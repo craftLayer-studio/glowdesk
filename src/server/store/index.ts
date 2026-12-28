@@ -15,3 +15,6 @@ export * from "./auth";
 export * from "./jobs";
 export * from "./expenses";
 export * from "./day-close";
+export * from "./setup";
+export * from "./import";
+export * from "./preferences";

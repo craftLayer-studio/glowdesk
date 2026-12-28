@@ -28,6 +28,11 @@ export const orgs = pgTable("orgs", {
   staffDiscountLimitPercent: integer("staff_discount_limit_percent").notNull().default(10),
   /** End of the last day close. Money is always booked after it, see bookingTime(). */
   booksClosedAt: ts("books_closed_at"),
+  /** Empty for a shop that never used the setup screen. */
+  shopType: text("shop_type", { enum: ["barbershop", "unisex", "ladies", "spa"] }),
+  /** 0 is Sunday. Null: open every day. No bookings on this day. */
+  weeklyOffDay: integer("weekly_off_day"),
+  setupDoneAt: ts("setup_done_at"),
   /** Unguessable token printed in the reception/mirror QR. */
   qrToken: text("qr_token").notNull(),
   isDemo: boolean("is_demo").notNull().default(false),
@@ -82,15 +87,46 @@ export const services = pgTable("services", {
   createdAt: createdAt(),
 }, (t) => [index("services_org_idx").on(t.orgId)]);
 
+/** One list of clients that the owner brought in. It is saved as a whole or not at all, and can be undone for some days. */
+export const importBatches = pgTable("import_batches", {
+  id: id(),
+  orgId: orgId(),
+  source: text("source", { enum: ["paste", "csv", "vcf"] }).notNull(),
+  fileName: text("file_name").notNull().default(""),
+  rowCounts: jsonb("row_counts").$type<{ added: number; updated: number; same: number; bad: number }>().notNull(),
+  status: text("status", { enum: ["done", "undone"] }).notNull().default("done"),
+  createdBy: text("created_by").references(() => users.id),
+  undoneAt: ts("undone_at"),
+  undoneBy: text("undone_by").references(() => users.id),
+  createdAt: createdAt(),
+}, (t) => [index("import_batches_org_idx").on(t.orgId, t.createdAt)]);
+
 export const customers = pgTable("customers", {
   id: id(),
   orgId: orgId(),
-  /** E.164, e.g. +919876543210. */
+  /** E.164, e.g. +919876543210. A client without a number has "none:<id>": see hasPhone(). */
   phone: text("phone").notNull(),
   name: text("name").notNull(),
   notes: text("notes").notNull().default(""),
+  source: text("source", { enum: ["app", "import"] }).notNull().default("app"),
+  importBatchId: text("import_batch_id").references(() => importBatches.id),
+  /** From the owner's old list, "YYYY-MM-DD". Real visits are in `visits`. */
+  lastVisitOn: text("last_visit_on"),
+  lastServiceId: text("last_service_id").references(() => services.id),
+  /** "MM-DD". The year is never stored. */
+  birthdayMd: text("birthday_md"),
+  /** Unguessable link to the page where an imported client says yes or no to messages. */
+  preferenceToken: text("preference_token"),
+  /** When somebody opened the notice for this client in WhatsApp. The app cannot know whether it was sent. */
+  noticeOpenedAt: ts("notice_opened_at"),
+  /** Only for clients without a phone: what makes their row unique, so that a second import adds nobody twice. */
+  importKey: text("import_key"),
   createdAt: createdAt(),
-}, (t) => [uniqueIndex("customers_org_phone_uq").on(t.orgId, t.phone)]);
+}, (t) => [
+  uniqueIndex("customers_org_phone_uq").on(t.orgId, t.phone),
+  uniqueIndex("customers_preference_token_uq").on(t.preferenceToken),
+  uniqueIndex("customers_org_import_key_uq").on(t.orgId, t.importKey),
+]);
 
 export const consentRecords = pgTable("consent_records", {
   id: id(),
@@ -227,6 +263,8 @@ export const customerPackages = pgTable("customer_packages", {
   voidedAt: ts("voided_at"),
   voidedBy: text("voided_by").references(() => users.id),
   voidReason: text("void_reason").notNull().default(""),
+  /** Sold before GlowDesk and brought in with a list. It is no sale of ours. */
+  importBatchId: text("import_batch_id").references(() => importBatches.id),
   createdAt: createdAt(),
 }, (t) => [index("cust_pkg_idx").on(t.orgId, t.customerId)]);
 
@@ -287,6 +325,8 @@ export const duesLedger = pgTable("dues_ledger", {
   amount: integer("amount").notNull(),
   reason: text("reason", { enum: ["opening", "bill", "payment", "write_off", "void"] }).notNull(),
   note: text("note").notNull().default(""),
+  /** Only for `opening` dues from a list. */
+  importBatchId: text("import_batch_id").references(() => importBatches.id),
   createdBy: text("created_by").references(() => users.id),
   createdAt: createdAt(),
 }, (t) => [index("dues_customer_idx").on(t.orgId, t.customerId)]);

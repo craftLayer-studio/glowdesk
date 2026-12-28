@@ -38,7 +38,7 @@ The commercial thesis: Indian salons do not lack billing software, they lack **r
 3. **WhatsApp is the primary channel.** SMS only as a fallback for OTP. WhatsApp cost is passed through as prepaid credits with a margin, never bundled unlimited.
 4. **No marketplace commission.** We do not take a cut of bookings (Fresha takes 20% on new marketplace clients). This is a sales line.
 5. **Recovered revenue is the north-star metric** shown on the owner dashboard and in the weekly WhatsApp summary to the owner.
-6. **Consent at capture.** Every phone number enters via an explicit opt-in screen that follows DPDP Act 2023 and DPDP Rules 2025. Marketing opt-in is a separate checkbox from booking updates.
+6. **Consent at capture.** Every phone number enters via an explicit opt-in screen that follows DPDP Act 2023 and DPDP Rules 2025. Marketing opt-in is a separate checkbox from booking updates. The one exception is a list the owner imports: those clients start with no consent record and get no messages until they say yes.
 7. **Before/after photos require per-photo consent** from the client before showing them in the public gallery.
 
 ## Open questions
@@ -60,13 +60,13 @@ MVP web app: Next.js 16.4.6 App Router, React 19.3, TypeScript strict, Astryx 0.
 
 | Path | What |
 |---|---|
-| `src/domain/` | Pure business rules with Vitest tests: money (paise), IST time, phone (E.164), booking overlap and slots, queue position, bill, how a bill is paid (`tender.ts`), dues (`dues.ts`), day close (`day-close.ts`), CSV output (`csv.ts`), GST rate from the GSTIN, commission, rebooking nudge planner, reminders, consent, ratings, dashboard metrics, OTP, UPI links |
+| `src/domain/` | Pure business rules with Vitest tests: money (paise), IST time, phone (E.164), booking overlap and slots, queue position, bill, how a bill is paid (`tender.ts`), dues (`dues.ts`), day close (`day-close.ts`), CSV output (`csv.ts`), reading pasted tables and contact files (`sheet.ts`), client import (`import-clients.ts`), ready menus and shop defaults (`shop-setup.ts`), GST rate from the GSTIN, commission, rebooking nudge planner, reminders, consent, ratings, dashboard metrics, OTP, UPI links |
 | `src/server/db/` | Drizzle schema, client (PGlite or pg), SQL migrations (`migrations/`), demo seed |
 | `src/server/store/` | Use cases and data access; every query filters by `org_id`; multi-step writes in transactions. `store.test.ts` runs against in-memory PGlite. `guard.ts` has the org lock, `once()` and the actor; `test-shop.ts` makes small real shops for tests |
 | `src/server/adapters/messaging.ts` | Messaging interface; the `simulated` sender writes to `outbox` |
 | `src/server/http.ts`, `session.ts`, `rate-limit.ts` | Input parsing, JSON errors, signed httpOnly session cookie and role checks, in-memory limiter for public endpoints |
-| `src/app/api/` | Thin route handlers: `public/[qr]` (QR flows, rate-limited), `reviews`, `auth`, `staff/*` (staff role), `owner/*` (owner role) |
-| `src/app/`, `src/components/` | Pages: `/` landing, `/q/[qr]` client page, `/login`, `/staff`, `/owner`, `/owner/qr`, `/r/[token]` |
+| `src/app/api/` | Thin route handlers: `public/[qr]` (QR flows, rate-limited), `reviews`, `preferences` (public, rate-limited), `auth`, `staff/*` (staff role), `owner/*` (owner role) |
+| `src/app/`, `src/components/` | Pages: `/` landing, `/q/[qr]` client page, `/login`, `/staff`, `/owner`, `/owner/qr`, `/r/[token]`, `/p/[token]` (an imported client's choice about messages) |
 
 ### Commands
 
@@ -83,6 +83,10 @@ MVP web app: Next.js 16.4.6 App Router, React 19.3, TypeScript strict, Astryx 0.
 - Every change of money runs in a transaction that starts with `lockOrg()`, checks again under the lock, and wraps its work in `once(requestKey)`, so two taps save one thing. Test it with `Promise.all` on a real in-memory database.
 - After `lockOrg()` take the time from `bookingTime(org, clock)`, never `new Date()` straight. A closed day must not change: a payment that waited behind the close belongs to the next one.
 - A day close covers everything after the last close, up to and including its own end. Expected cash comes from `payments`, `expenses` and the last count, never from the screen. Only the owner can open a close again, and only the latest one.
+- An import is saved as a whole under `lockOrg()`, from the grid the browser sends: the server reads and checks every row again (`readRows`, `planImport`). It matches by phone only, fills blanks, never changes a saved name, and running it twice adds nobody.
+- Imported clients have `source` = `import` and no consent record. Do not write one for them. The notice is a `wa.me` link that a person sends: say "opened", never "sent".
+- A package with `import_batch_id` was paid before GlowDesk: it is no sale, no commission and no cash. Leave it out of every money total. The same goes for dues with the reason `opening`.
+- No booking on `orgs.weekly_off_day`: check `isDayOff()`.
 - Every CSV goes through `toCsv()`, which stops cells from becoming formulas.
 - Who did it comes from the session (`actorOf`), never from the request body. Corrections call `requireOwner(actor)` and `cleanReason(text)`.
 - Revenue, spend and commission count only visits with status `paid`. A tip is never in `total`.

@@ -6,6 +6,7 @@
 > |---|---|---|
 > | 3. Checkout that matches the counter | Finished on branch `next` | Needs `0002_checkout_payments.sql` |
 > | 4. Day close | Finished on branch `next`, without the consolidated invoice | Needs `0003_day_close.sql` |
+> | 5. Setup and client import | Finished on branch `next` | Needs `0004_shop_setup_import.sql` |
 >
 > The other features are not built yet.
 
@@ -144,7 +145,7 @@ Build in this order. Each one is a full slice: domain rule, store, API, screen a
 
 **User story.** As a new owner, I start with a ready menu and bring my clients safely, so that I make a real bill in the first hour. Metric: activation.
 
-**Rules.** Setup: pick a shop type. A ready menu appears with every price editable on one screen. Add barbers by name and share. Only the shop name, type and one barber are required. The [setup section](#first-hour-setup-for-a-real-business) has the defaults. Import: one CSV (UTF-8, comma, semicolon or tab), one `.vcf` file, or lines pasted from a sheet or chat. At most 5,000 rows and 2 MB (estimate).
+**Rules.** Setup: pick a shop type. A ready menu appears with every price editable on one screen. Add barbers by name and share. Only the shop name, type and one barber are required. The [setup section](#first-hour-setup-for-a-real-business) has the defaults. Import: one CSV (UTF-8, comma, semicolon or tab), one `.vcf` file, or lines pasted from a sheet or chat. At most 2,000 clients at a time and 2 MB (estimate).
 
 | Column | Required | Accepted header names | Rule |
 |---|---|---|---|
@@ -164,6 +165,8 @@ Build in this order. Each one is a full slice: domain rule, store, API, screen a
 - Undo works for 7 days (estimate) and removes only clients with no bill since. Escape cells that start with `=`, `+`, `-` or `@` on every CSV export.
 
 **Data.** New `import_batches` (`source`, `file_name`, `row_counts` JSON, `status`, `created_by`, `undone_at`). `customers`: `source`, `import_batch_id`, `last_visit_on`, `last_service_id`, `birthday_md`, `preference_token`. `customers.phone` stays required: name-only clients get an internal value `none:<id>` that is never shown or messaged. **Screens.** Three-step setup. Import wizard. Public preference page.
+
+**As built.** Setup has three screens (shop, prices, team) and can run again: it saves new prices, adds what is missing and removes nothing. `orgs` got `shop_type`, `weekly_off_day` and `setup_done_at`; nobody can book on the weekly day off. The Hindi labels show on the setup screen only, because feature 2 brings them to the chair screen. A name-only client is recognised in a second import by `customers.import_key`, a hash of the whole row. Two rows with the same phone are joined, but when the second one also has dues or a package it is refused, because adding up money would be a guess. Old dues are added only to a client who has no dues entries yet. An imported package is no sale: it counts in no total, and the owner can cancel it and import the right row again. Undo also keeps a client who has a booking, a payment or an answer to the notice. The preference page never turns offers back on after a "no".
 
 **Acceptance checks.**
 1. Choosing "Barbershop" and one barber lets a test make a bill with no other input.

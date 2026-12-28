@@ -101,9 +101,10 @@ On Workers the app opens a node-postgres pool over `HYPERDRIVE` per request and 
 | Booking page with cancel and opt-out | `/q/<qr>/b/<booking>` |
 | Staff sign-in (phone + OTP, code shown on screen in demo) | `/login`: owner 98260 00001, reception 98260 00002 |
 | Front desk: live queue, today's diary, checkout, clients CRM, dues, sell packages, close day | `/staff` |
-| Owner: dashboard, close day, rebooking nudges, menu, stylists, packages, WhatsApp outbox, settings | `/owner` |
+| Owner: dashboard, close day, rebooking nudges, menu, stylists, packages, WhatsApp outbox, client import, shop setup, settings | `/owner` |
 | Printable QR standees | `/owner/qr` |
 | Rate a visit (link shown after each bill) | `/r/<token>` |
+| An imported client says yes or no to messages (link in the owner's WhatsApp text) | `/p/<token>` |
 
 **Try the checkout.** Sign in as the owner (98260 00001), open `/staff` and tap **Checkout** on the client in the chair.
 
@@ -119,6 +120,25 @@ On Workers the app opens a node-postgres pool over `HYPERDRIVE` per request and 
 2. Type the cash you counted. More than ₹100 off needs a note. Tap **Close the day** and check the amounts.
 3. Make a bill on the desk: it is in the next close, not in the closed one.
 4. As the owner, tap **Open again** on the latest close, or **Share on WhatsApp**, or **Download as CSV**.
+
+**Try the client import.** As the owner, open **Import clients** on `/owner`. The demo already has one old list with five clients.
+
+1. Paste this and tap **Check this list**. One row is wrong on purpose:
+
+   ```text
+   Name,Phone,Last visit,Dues
+   Neha Test,+91 98260 00031,5/12/2026,"₹1,500"
+   Neha T,098260 00031,,
+   Ravi Test,12345,,
+   Old Uncle,,,
+   ```
+
+2. Check what each column is, then look at the rows: two are new, one is already in the list, one has a wrong phone number. Tap **Save 2 clients**.
+3. Tap **Download 1 row to correct**. The last column says what is wrong.
+4. Under "Ask them if you may message", tap **Ask on WhatsApp**. Your own WhatsApp opens with the text. The demo numbers are made up: do not send. The link in the text is the client's page.
+5. Tap **Undo** next to the list. Clients with nothing new go. A client who has a bill, a booking or an answer since then stays.
+
+**Try the shop setup.** Open **Shop setup** on `/owner`. The demo salon is already set up, so nothing new is ticked. A shop with an empty menu starts here: type of shop, prices, barbers, and it can make its first bill. A weekly day off (also in **Settings**) takes that day out of the booking page.
 
 ## Built vs planned
 
@@ -136,6 +156,8 @@ On Workers the app opens a node-postgres pool over `HYPERDRIVE` per request and 
 | 8d Discount at the counter (staff limit), tip for one barber, another barber per service | Built. The tip is not part of the bill |
 | 8e Cancel a bill or an unused package sale, owner only, with a reason | Built. The bill and its number stay. The app moves no money: the owner hands it back |
 | 8f Day close: expected cash, counted cash, difference with a note, expenses, advances, tips handed over, past closes with CSV and a WhatsApp text | Built. The consolidated invoice for bills under ₹200 is not built (it needs feature 1 of [08](docs/08-build-spec.md)) |
+| 8g Ready shop setup: shop type, ready menu with prices, barbers and shares, hours, weekly day off, optional prepaid plans | Built. There is no sign-up yet: a new shop is still added to the database by hand |
+| 8h Client import: paste, CSV or phone contacts (.vcf), up to 2,000 clients at a time, preview, bad rows back as CSV, undo for 7 days | Built. Imported clients get no messages until they say yes on their own page |
 | 8a GST: 5% and "Tax invoice" with a valid GSTIN, no tax and "Bill" without one | Built (added on top of menu prices) |
 | 8b Menu prices that include GST, CGST/SGST split, yearly bill numbers | Planned ([08](docs/08-build-spec.md), feature 1) |
 | 9 Stylist commission rules (percent/flat, service override, package sales), daily report | Built |
@@ -145,7 +167,7 @@ On Workers the app opens a node-postgres pool over `HYPERDRIVE` per request and 
 | Owner dashboard: chair utilisation, revenue by stylist, repeat rate | Built |
 | P1/P2: inventory, loyalty, birthday offers, gallery, deposits, win-back, multi-outlet | Planned |
 
-Not yet: real WhatsApp BSP, payment gateway, a cron for daily jobs (owner presses "Write due reminders and nudges"), setup wizard for new salons.
+Not yet: real WhatsApp BSP, payment gateway, a cron for daily jobs (owner presses "Write due reminders and nudges"), sign-up for new salons, adding a phone number later to a client saved with only a name.
 
 ## Documents
 

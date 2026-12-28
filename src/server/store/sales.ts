@@ -1,7 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { DAY_MS, formatINR, saleCommission, type PaymentMethod } from "@/domain";
 import type { DB, Tx } from "../db/client";
-import { customerPackages, customers, membershipPlans, memberships, packages, payments, stylists } from "../db/schema";
+import { customerPackages, customers, membershipPlans, memberships, packages, payments, stylists, visitLines, visits } from "../db/schema";
 import { notFound, StoreError } from "./errors";
 import { bookingTime, cleanReason, DESK, lockOrg, once, requireOwner, type Actor } from "./guard";
 import { newId } from "./ids";
@@ -82,18 +82,19 @@ export async function cancelSale(db: DB, orgId: string, kind: SaleInput["kind"],
     if (sale.voidedAt) throw new StoreError("This sale is already cancelled", 409);
     if (sale.isUsed) throw new StoreError("Part of this plan is already used. Cancel the bills that used it first", 409);
     const patch = { voidedAt: now, voidedBy: actor.userId, voidReason };
+    const giveBackPaise = sale.isImported ? 0 : sale.pricePaise;
     const table = kind === "package" ? customerPackages : memberships;
     await tx.update(table).set(patch).where(and(eq(table.orgId, orgId), eq(table.id, id)));
     const column = kind === "package" ? payments.customerPackageId : payments.membershipId;
     const ofSale = and(eq(payments.orgId, orgId), eq(payments.kind, "plan_sale"), eq(column, id));
     const undone = await tx.update(payments).set({ voidedAt: now }).where(ofSale).returning();
-    if (undone.length === 0 && sale.pricePaise > 0) {
+    if (undone.length === 0 && giveBackPaise > 0) {
       // Sold before the `payments` table: write the old payment down, so the day close can show it going back.
       const method = sale.paymentMethod as Exclude<PaymentMethod, "wallet">;
       const link = kind === "package" ? { customerPackageId: id } : { membershipId: id };
       await tx.insert(payments).values({ id: newId(), orgId, customerId: sale.customerId, kind: "plan_sale", method, amount: sale.pricePaise, ...link, receivedAt: sale.createdAt, voidedAt: now, createdAt: now });
     }
-    return { giveBackPaise: sale.pricePaise, method: sale.paymentMethod };
+    return { giveBackPaise, method: sale.paymentMethod };
   });
 }
 
@@ -104,7 +105,19 @@ async function soldPackage(tx: Tx, orgId: string, id: string) {
     .innerJoin(packages, eq(packages.id, customerPackages.packageId))
     .where(and(eq(customerPackages.orgId, orgId), eq(customerPackages.id, id)));
   if (!row) throw notFound("Package");
-  return { ...row.cp, isUsed: row.cp.sessionsLeft < row.sessions };
+  // A package from an old client list was paid before GlowDesk, and part of it may have been used before too. Only our own bills count.
+  if (row.cp.importBatchId) return { ...row.cp, isImported: true, isUsed: await isOnBill(tx, orgId, id) };
+  return { ...row.cp, isImported: false, isUsed: row.cp.sessionsLeft < row.sessions };
+}
+
+async function isOnBill(tx: Tx, orgId: string, customerPackageId: string) {
+  const [line] = await tx
+    .select({ id: visitLines.id })
+    .from(visitLines)
+    .innerJoin(visits, eq(visits.id, visitLines.visitId))
+    .where(and(eq(visitLines.orgId, orgId), eq(visitLines.customerPackageId, customerPackageId), ne(visits.status, "void")))
+    .limit(1);
+  return line !== undefined;
 }
 
 async function soldMembership(tx: Tx, orgId: string, id: string) {
@@ -114,5 +127,5 @@ async function soldMembership(tx: Tx, orgId: string, id: string) {
     .innerJoin(membershipPlans, eq(membershipPlans.id, memberships.planId))
     .where(and(eq(memberships.orgId, orgId), eq(memberships.id, id)));
   if (!row) throw notFound("Membership");
-  return { ...row.m, isUsed: row.m.walletBalancePaise < row.credit };
+  return { ...row.m, isImported: false, isUsed: row.m.walletBalancePaise < row.credit };
 }

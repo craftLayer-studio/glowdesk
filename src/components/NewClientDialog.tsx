@@ -25,6 +25,7 @@ export function NewClientDialog({ mode, floor, onClose }: { mode: "walkin" | "bo
   const [today] = useState(() => istDate(Date.now()) as ISODateString);
   const [date, setDate] = useState<ISODateString>(today);
   const [slots, setSlots] = useState<number[]>([]);
+  const [closedOn, setClosedOn] = useState<string | null>(null);
   const [slot, setSlot] = useState<number | null>(null);
   const [su, setSu] = useState(false);
   const [mk, setMk] = useState(false);
@@ -36,7 +37,11 @@ export function NewClientDialog({ mode, floor, onClose }: { mode: "walkin" | "bo
     let alive = true;
     fetch(`/api/staff/slots?serviceId=${serviceId}&stylistId=${stylistId}&date=${date}`)
       .then((r) => r.json())
-      .then((j) => alive && setSlots(Array.isArray(j.slots) ? j.slots : []));
+      .then((j) => {
+        if (!alive) return;
+        setSlots(Array.isArray(j.slots) ? j.slots : []);
+        setClosedOn(j.closedOn ?? null);
+      });
     return () => {
       alive = false;
     };
@@ -80,7 +85,7 @@ export function NewClientDialog({ mode, floor, onClose }: { mode: "walkin" | "bo
             <DateInput label="Date" value={date} onChange={(v) => v && setDate(v)} min={today} />
             {serviceId && stylistId && (
               slots.length === 0 ? (
-                <Text color="secondary">No free times that day.</Text>
+                <Text color="secondary">{closedOn ? `The shop is closed on ${closedOn}.` : "No free times that day."}</Text>
               ) : (
                 <Grid columns={{ minWidth: 88, repeat: "fill" }} gap={2}>
                   {slots.map((s) => (

@@ -12,7 +12,7 @@ export async function dashboard(db: DB, orgId: string, days = 30, now = Date.now
     db.select().from(stylists).where(eq(stylists.orgId, orgId)),
     db.select().from(rebookNudges).where(and(eq(rebookNudges.orgId, orgId), gte(rebookNudges.sentAt, since))),
     db.select().from(reviews).where(and(eq(reviews.orgId, orgId), gte(reviews.requestedAt, since))).orderBy(desc(reviews.requestedAt)),
-    db.select({ total: sql<number>`coalesce(sum(${customerPackages.pricePaise}),0)::int`, commission: sql<number>`coalesce(sum(${customerPackages.commission}),0)::int`, stylistId: customerPackages.soldByStylistId }).from(customerPackages).where(and(eq(customerPackages.orgId, orgId), isNull(customerPackages.voidedAt), gte(customerPackages.createdAt, since))).groupBy(customerPackages.soldByStylistId),
+    db.select({ total: sql<number>`coalesce(sum(${customerPackages.pricePaise}),0)::int`, commission: sql<number>`coalesce(sum(${customerPackages.commission}),0)::int`, stylistId: customerPackages.soldByStylistId }).from(customerPackages).where(and(eq(customerPackages.orgId, orgId), isNull(customerPackages.voidedAt), isNull(customerPackages.importBatchId), gte(customerPackages.createdAt, since))).groupBy(customerPackages.soldByStylistId),
     db.select({ total: sql<number>`coalesce(sum(${memberships.pricePaise}),0)::int`, commission: sql<number>`coalesce(sum(${memberships.commission}),0)::int`, stylistId: memberships.soldByStylistId }).from(memberships).where(and(eq(memberships.orgId, orgId), isNull(memberships.voidedAt), gte(memberships.createdAt, since))).groupBy(memberships.soldByStylistId),
     db.select({ n: sql<number>`count(*)::int` }).from(outbox).where(and(eq(outbox.orgId, orgId), eq(outbox.purpose, "marketing"), gte(outbox.createdAt, since))),
     db

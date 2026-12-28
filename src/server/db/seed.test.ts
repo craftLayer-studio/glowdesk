@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { DB } from "./client";
 import { createMemoryDb } from "./pglite";
 import * as t from "./schema";
 import { resetDemo, seedDemo } from "./seed";
-import { checkout, clientList, dashboard, moneyOfVisits, openDay, pastCloses } from "../store";
+import { checkout, clientList, dashboard, importHistory, moneyOfVisits, openDay, pastCloses, setupState } from "../store";
 
 let db: DB;
 let orgId: string;
@@ -41,6 +41,17 @@ describe("demo salon", () => {
     const from = closes[closes.length - 1].from;
     const rows = await db.select().from(t.payments).where(eq(t.payments.orgId, orgId));
     expect(cash).toBe(rows.filter((p) => p.method === "cash" && p.kind === "bill" && p.receivedAt!.getTime() > from).reduce((s, p) => s + p.amount, 0));
+  });
+
+  it("has an old client list whose people still have to be asked about messages", async () => {
+    const [owner] = await db.select().from(t.users).where(and(eq(t.users.orgId, orgId), eq(t.users.role, "owner")));
+    const history = await importHistory(db, orgId, new Date(), { userId: owner.id, role: "owner" });
+    expect(history.batches).toMatchObject([{ counts: { added: 5, updated: 0, same: 0, bad: 0 }, canUndo: true, byName: "Rakesh Jain" }]);
+    expect(history.notices).toHaveLength(4);
+    const old = (await clientList(db, orgId)).filter((c) => c.lastVisitOn !== null);
+    expect(old).toHaveLength(4);
+    expect(old.every((c) => !c.marketing && !c.serviceUpdates && c.visits === 0)).toBe(true);
+    expect(await setupState(db, orgId)).toMatchObject({ isDone: true, shopType: "unisex" });
   });
 
   it("can be reset after new bills, dues and payments", async () => {

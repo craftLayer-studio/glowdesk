@@ -38,9 +38,9 @@ export function limit(request: Request, bucket: string, max = 30, windowMs = 60_
 
 const MAX_BODY_BYTES = 16_000;
 
-export async function readBody(request: Request): Promise<Record<string, unknown>> {
+export async function readBody(request: Request, maxBytes = MAX_BODY_BYTES): Promise<Record<string, unknown>> {
   const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) throw new BadRequest("Request too large");
+  if (text.length > maxBytes) throw new BadRequest("Request too large");
   let value: unknown;
   try {
     value = text ? JSON.parse(text) : {};
@@ -97,4 +97,11 @@ export function idList(body: Record<string, unknown>, key: string, max = 10): st
   const v = body[key];
   if (!Array.isArray(v) || v.length === 0 || v.length > max || v.some((x) => typeof x !== "string" || x.length > 64)) throw new BadRequest(`${key} must be a list of 1 to ${max} ids`);
   return v as string[];
+}
+
+/** A list of small objects, for example the services of a menu. */
+export function objectList(body: Record<string, unknown>, key: string, max: number): Record<string, unknown>[] {
+  const v = body[key];
+  if (!Array.isArray(v) || v.length > max || v.some((x) => typeof x !== "object" || x === null || Array.isArray(x))) throw new BadRequest(`${key} must be a list of up to ${max} entries`);
+  return v as Record<string, unknown>[];
 }

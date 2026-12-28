@@ -76,7 +76,7 @@ async function oldMoneyIn(conn: Conn, orgId: string, from: Date, to: Date): Prom
     conn
       .select({ method: customerPackages.paymentMethod, amount: customerPackages.pricePaise })
       .from(customerPackages)
-      .where(and(eq(customerPackages.orgId, orgId), isNull(customerPackages.voidedAt), gt(customerPackages.pricePaise, 0), within(customerPackages.createdAt, from, to), unpaid(payments.customerPackageId, customerPackages.id))),
+      .where(and(eq(customerPackages.orgId, orgId), isNull(customerPackages.voidedAt), isNull(customerPackages.importBatchId), gt(customerPackages.pricePaise, 0), within(customerPackages.createdAt, from, to), unpaid(payments.customerPackageId, customerPackages.id))),
     conn
       .select({ method: memberships.paymentMethod, amount: memberships.pricePaise })
       .from(memberships)

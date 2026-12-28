@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { DAY_MS, MINUTE_MS, NOTICE_VERSION, istDate, istDateTime, priceVisit, serviceGstPercent, startOfDayIST } from "@/domain";
 import type { DB } from "./client";
 import * as t from "./schema";
+import { seedOldList } from "./seed-import";
 import { seedClosedDays, seedOpenBills, seedPayments } from "./seed-money";
 import { newId, newToken } from "../store/ids";
 import { DEMO } from "../demo";
@@ -58,12 +59,15 @@ export async function seedDemo(db: DB, nowMs = Date.now()) {
     googleReviewUrl: "https://search.google.com/local/writereview?placeid=DEMO-PLACE-ID",
     followUpOffer: "Show this message for a free head massage with any service",
     qrToken: DEMO.qrToken,
+    shopType: "unisex",
+    setupDoneAt: new Date(nowMs - 120 * DAY_MS),
     isDemo: true,
     createdAt: new Date(nowMs - 120 * DAY_MS),
   });
+  const owner = { userId: newId(), role: "owner" as const };
   const desk = { userId: newId(), role: "staff" as const };
   await db.insert(t.users).values([
-    { id: newId(), orgId, phone: DEMO.ownerPhone, name: "Rakesh Jain", role: "owner" },
+    { id: owner.userId, orgId, phone: DEMO.ownerPhone, name: "Rakesh Jain", role: "owner" },
     { id: desk.userId, orgId, phone: DEMO.staffPhone, name: "Komal Verma", role: "staff" },
   ]);
 
@@ -250,6 +254,8 @@ export async function seedDemo(db: DB, nowMs = Date.now()) {
     { customerId: regulars[3].id, stylistId: imran.id, serviceId: S.menCut.id, minutesAgo: 60, pay: (total) => ({ method: "upi", tip: { paise: 5_000, method: "upi" }, receivedPaise: total + 5_000 }) },
     { customerId: regulars[4].id, stylistId: arjun.id, serviceId: S.beard.id, minutesAgo: 8, pay: () => ({ method: "upi", awaitUpi: true }) },
   ]);
+
+  await seedOldList(db, orgId, nowMs, owner);
 
   // Today (or tomorrow, if the salon has closed): a few bookings in the diary.
   const nowMinute = Math.floor((nowMs - today) / MINUTE_MS);

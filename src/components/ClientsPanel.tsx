@@ -7,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Table } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { formatINR, formatIST, formatPhone } from "@/domain";
+import { formatDayIST, formatINR, formatIST, formatPhone, istDateTime } from "@/domain";
 import { useLive } from "@/lib/live";
 import type { CheckoutTarget } from "./CheckoutDialog";
 import { ClientDialog } from "./clients/ClientDialog";
@@ -21,6 +21,8 @@ type ClientRow = {
   spend: number;
   owes: number;
   lastVisit: number | null;
+  /** From the old list, for a client without a bill here. */
+  lastVisitOn: string | null;
   serviceUpdates: boolean;
   marketing: boolean;
 };
@@ -58,7 +60,7 @@ export function ClientsPanel({ floor, onCheckout }: { floor: Floor; onCheckout: 
           { key: "phone", header: "Phone", renderCell: (c) => <Text hasTabularNumbers>{formatPhone(c.phone)}</Text> },
           { key: "visits", header: "Visits", align: "end" },
           { key: "spend", header: "Spend", align: "end", renderCell: (c) => <Text hasTabularNumbers>{formatINR(c.spend)}</Text> },
-          { key: "lastVisit", header: "Last visit", renderCell: (c) => <Text>{c.lastVisit ? formatIST(c.lastVisit) : "Never"}</Text> },
+          { key: "lastVisit", header: "Last visit", renderCell: (c) => <Text>{c.lastVisit ? formatIST(c.lastVisit) : c.lastVisitOn ? formatDayIST(istDateTime(c.lastVisitOn, 0)) : "Never"}</Text> },
           { key: "marketing", header: "Offers", renderCell: (c) => (c.marketing ? <Badge variant="success" label="Opted in" /> : <Badge label="No" />) },
         ]}
       />

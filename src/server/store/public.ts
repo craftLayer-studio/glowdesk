@@ -3,6 +3,7 @@ import {
   availableSlots,
   checkBooking,
   formatIST,
+  isDayOff,
   isRating,
   istDate,
   MINUTE_MS,
@@ -10,6 +11,7 @@ import {
   serviceGstPercent,
   startOfDayIST,
   waitingOrder,
+  WEEK_DAYS,
   type ConsentChannel,
   type QueueItem,
 } from "@/domain";
@@ -72,7 +74,7 @@ export async function publicSalon(db: DB, qrToken: string, now = Date.now()) {
   const waiting = waitingOrder(items);
   const nextEta = queuePosition([...items, { id: "_new", status: "waiting", joinedAt: Number.MAX_SAFE_INTEGER, durationMin: 0, startedAt: null }], "_new", team.length, now).etaMin;
   return {
-    salon: { name: org.name, city: org.city, address: org.address, openMinute: org.openMinute, closeMinute: org.closeMinute, isDemo: org.isDemo, gstPercent: serviceGstPercent(org.gstin) },
+    salon: { name: org.name, city: org.city, address: org.address, openMinute: org.openMinute, closeMinute: org.closeMinute, weeklyOffDay: org.weeklyOffDay, isDemo: org.isDemo, gstPercent: serviceGstPercent(org.gstin) },
     services: menu.map((s) => ({ id: s.id, name: s.name, category: s.category, gender: s.gender, pricePaise: s.pricePaise, durationMin: s.durationMin })),
     stylists: team.map((s) => ({ id: s.id, name: s.name, title: s.title })),
     packages: pkgs.map((p) => ({ id: p.id, name: p.name, sessions: p.sessions, pricePaise: p.pricePaise, validityDays: p.validityDays })),
@@ -230,8 +232,10 @@ export async function slots(db: DB, qrToken: string, serviceId: string, stylistI
   const service = await serviceInOrg(db, org.id, serviceId);
   await stylistInOrg(db, org.id, stylistId);
   requireDate(date, now);
+  if (isDayOff(date, org.weeklyOffDay)) return { slots: [], closedOn: WEEK_DAYS[org.weeklyOffDay!] };
   const busy = await stylistBusy(db, org.id, stylistId, date);
   return {
+    closedOn: null,
     slots: availableSlots({ date, openMinute: org.openMinute, closeMinute: org.closeMinute, durationMin: service.durationMin, busy, now }),
   };
 }
@@ -260,6 +264,7 @@ export async function bookAppointment(db: DB, qrToken: string, input: BookInput,
     const stylist = await stylistInOrg(tx, org.id, input.stylistId);
     if (!Number.isInteger(input.startAt)) throw new StoreError("Pick a time slot");
     const date = requireDate(istDate(input.startAt), now.getTime());
+    if (isDayOff(date, org.weeklyOffDay)) throw new StoreError(`We are closed on ${WEEK_DAYS[org.weeklyOffDay!]}. Pick another day`);
     const busy = await stylistBusy(tx, org.id, stylist.id, date);
     const problem = checkBooking({ start: input.startAt, durationMin: service.durationMin, date, openMinute: org.openMinute, closeMinute: org.closeMinute, busy, now: now.getTime() });
     if (problem) throw new StoreError(BOOKING_PROBLEMS[problem], problem === "overlap" ? 409 : 400);

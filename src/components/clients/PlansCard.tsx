@@ -43,14 +43,14 @@ export function PlansCard(props: { client: ClientDetail; stylists: { id: string;
       },
     });
 
-  const cancel = (kind: "package" | "membership", id: string, name: string) =>
+  const cancel = (kind: "package" | "membership", id: string, name: string, isImported = false) =>
     props.onReason({
       title: `Cancel ${name}`,
-      text: "Only for a sale made by mistake, before anything of it is used. Give the money back to the client yourself.",
-      actionLabel: "Cancel this sale",
+      text: isImported ? "This package came with your old list, so no money goes back. After this you can bring the right row again in Import clients." : "Only for a sale made by mistake, before anything of it is used. Give the money back to the client yourself.",
+      actionLabel: isImported ? "Cancel this package" : "Cancel this sale",
       save: async (reason) => {
         const r = await postJson<{ giveBackPaise: number }>(`/api/owner/sales/${id}/cancel`, { kind, reason });
-        onSaved(`Sale cancelled. Give ${formatINR(r.giveBackPaise)} back to the client.`);
+        onSaved(r.giveBackPaise > 0 ? `Sale cancelled. Give ${formatINR(r.giveBackPaise)} back to the client.` : "Cancelled. No money goes back.");
       },
     });
 
@@ -61,7 +61,7 @@ export function PlansCard(props: { client: ClientDetail; stylists: { id: string;
       {client.packages.map((p) => (
         <HStack key={p.id} hAlign="between" vAlign="center" gap={2}>
           <Text>{p.name}: {p.sessionsLeft} of {p.sessions} sessions left, valid till {formatIST(p.expiresAt)}</Text>
-          {isOwner && p.sessionsLeft === p.sessions && <Button label={`Cancel ${p.name}`} size="sm" variant="ghost" onClick={() => cancel("package", p.id, p.name)}>Cancel</Button>}
+          {isOwner && (p.isImported || p.sessionsLeft === p.sessions) && <Button label={`Cancel ${p.name}`} size="sm" variant="ghost" onClick={() => cancel("package", p.id, p.name, p.isImported)}>Cancel</Button>}
         </HStack>
       ))}
       {client.memberships.map((m) => (

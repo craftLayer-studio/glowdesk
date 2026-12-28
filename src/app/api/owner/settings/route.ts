@@ -1,5 +1,5 @@
 import { getDb } from "@/server/db/client";
-import { handle, int, readBody, str, text } from "@/server/http";
+import { handle, int, optInt, readBody, str, text } from "@/server/http";
 import { requireRole } from "@/server/session";
 import { MAX_DUES_LIMIT_PAISE, settings, updateSettings } from "@/server/store";
 
@@ -21,6 +21,7 @@ export async function POST(request: Request) {
       chairs: int(b, "chairs", 1, 50),
       openMinute: int(b, "openMinute", 0, 1440),
       closeMinute: int(b, "closeMinute", 0, 1440),
+      weeklyOffDay: optInt(b, "weeklyOffDay", 0, 6),
       gstin: text(b, "gstin", 30),
       upiVpa: text(b, "upiVpa", 60),
       googleReviewUrl: text(b, "googleReviewUrl", 300),

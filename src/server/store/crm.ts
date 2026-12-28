@@ -15,6 +15,7 @@ export async function clientList(db: DB, orgId: string) {
       name: customers.name,
       phone: customers.phone,
       createdAt: customers.createdAt,
+      lastVisitOn: customers.lastVisitOn,
       visits: sql<number>`count(${visits.id})::int`,
       spend: sql<number>`coalesce(sum(${visits.total}), 0)::int`,
       lastVisit: sql<Date | null>`max(${visits.createdAt})`,
@@ -39,8 +40,9 @@ export async function clientList(db: DB, orgId: string) {
 export async function clientDetail(db: DB, orgId: string, customerId: string, now = new Date()) {
   const [c] = await db.select().from(customers).where(and(eq(customers.orgId, orgId), eq(customers.id, customerId)));
   if (!c) throw notFound("Client");
-  const [[org], history, lines, pkgs, mems, consents, dues] = await Promise.all([
+  const [[org], [oldService], history, lines, pkgs, mems, consents, dues] = await Promise.all([
     db.select().from(orgs).where(eq(orgs.id, orgId)),
+    db.select({ name: services.name }).from(services).where(and(eq(services.orgId, orgId), eq(services.id, c.lastServiceId ?? ""))),
     db
       .select({ v: visits, stylistName: stylists.name })
       .from(visits)
@@ -72,6 +74,8 @@ export async function clientDetail(db: DB, orgId: string, customerId: string, no
     phone: c.phone,
     notes: c.notes,
     consent,
+    /** What the owner's old list said. Real visits are in `visits`. */
+    fromOldList: c.lastVisitOn || c.birthdayMd ? { lastVisitOn: c.lastVisitOn, lastService: oldService?.name ?? null, birthdayMd: c.birthdayMd } : null,
     favouriteStylist: [...fav.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
     spend: paidBills.reduce((s, h) => s + h.v.total, 0),
     visits: history.map((h) => ({
@@ -93,7 +97,7 @@ export async function clientDetail(db: DB, orgId: string, customerId: string, no
           ? waMeLink(c.phone, `Namaste ${c.name.split(" ")[0]}, ${formatINR(dues.owes)} is pending at ${org.name}. You can pay by UPI or cash on your next visit. Thank you.`)
           : null,
     },
-    packages: pkgs.map((p) => ({ id: p.cp.id, name: p.name, sessionsLeft: p.cp.sessionsLeft, sessions: p.sessions, expiresAt: p.cp.expiresAt.getTime() })),
+    packages: pkgs.map((p) => ({ id: p.cp.id, name: p.name, sessionsLeft: p.cp.sessionsLeft, sessions: p.sessions, expiresAt: p.cp.expiresAt.getTime(), isImported: p.cp.importBatchId !== null })),
     memberships: mems.map((m) => ({ id: m.m.id, name: m.name, walletBalance: m.m.walletBalancePaise, discountPercent: m.m.discountPercent, expiresAt: m.m.expiresAt.getTime() })),
     consentLog: consents.map((r) => ({ purpose: r.purpose, granted: r.granted, channel: r.channel, noticeVersion: r.noticeVersion, at: r.createdAt.getTime() })),
   };
@@ -108,8 +112,9 @@ export async function updateClientNotes(db: DB, orgId: string, customerId: strin
 
 /** Staff records a consent change the client asked for (for example "stop offers"). */
 export async function setClientConsent(db: DB, orgId: string, customerId: string, purpose: "service_updates" | "marketing", granted: boolean) {
-  const [c] = await db.select({ id: customers.id }).from(customers).where(and(eq(customers.orgId, orgId), eq(customers.id, customerId)));
+  const [c] = await db.select({ id: customers.id, phone: customers.phone }).from(customers).where(and(eq(customers.orgId, orgId), eq(customers.id, customerId)));
   if (!c) throw notFound("Client");
+  if (granted && !hasPhone(c.phone)) throw new StoreError("This client has no phone number, so there is nothing to send messages to");
   await recordConsent(db, orgId, customerId, purpose, granted, "staff");
   return { ok: true };
 }

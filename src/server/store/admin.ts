@@ -22,6 +22,8 @@ export interface SettingsInput {
   upiVpa: string;
   googleReviewUrl: string;
   followUpOffer: string;
+  /** 0 is Sunday. Null: open every day. */
+  weeklyOffDay?: number | null;
   duesLimitPaise?: number;
   staffDiscountLimitPercent?: number;
 }
@@ -31,6 +33,7 @@ export const MAX_DUES_LIMIT_PAISE = 10_000_000;
 export async function updateSettings(db: DB, orgId: string, s: SettingsInput) {
   if (s.chairs < 1 || s.chairs > 50) throw new StoreError("Chairs must be 1 to 50");
   if (s.openMinute < 0 || s.closeMinute > 1440 || s.closeMinute <= s.openMinute) throw new StoreError("Closing time must be after opening time");
+  if (typeof s.weeklyOffDay === "number" && (!Number.isInteger(s.weeklyOffDay) || s.weeklyOffDay < 0 || s.weeklyOffDay > 6)) throw new StoreError("Choose the weekly day off from the list");
   const gstin = normaliseGstin(s.gstin);
   if (gstin && !isValidGstin(gstin)) throw new StoreError("This GSTIN is not valid. Check all 15 characters, or leave it empty if your salon is not registered for GST");
   if (s.googleReviewUrl && !/^https:\/\//.test(s.googleReviewUrl)) throw new StoreError("Google review link must start with https://");

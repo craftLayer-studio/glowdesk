@@ -12,6 +12,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { formatMinuteOfDay, isValidGstin, SALON_SERVICE_GST_PERCENT } from "@/domain";
 import { postJson, useLive } from "@/lib/live";
+import { DAY_OFF_OPTIONS, OPEN_EVERY_DAY } from "../setup/ShopStep";
 
 type Settings = {
   name: string;
@@ -20,6 +21,7 @@ type Settings = {
   chairs: number;
   openMinute: number;
   closeMinute: number;
+  weeklyOffDay: number | null;
   gstin: string;
   upiVpa: string;
   googleReviewUrl: string;
@@ -53,6 +55,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
         chairs: body.chairs,
         openMinute: body.openMinute,
         closeMinute: body.closeMinute,
+        weeklyOffDay: body.weeklyOffDay,
         gstin: body.gstin,
         upiVpa: body.upiVpa,
         googleReviewUrl: body.googleReviewUrl,
@@ -78,6 +81,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
         <Selector label="Opens" options={HOURS} value={String(s.openMinute)} onChange={(v) => v && set("openMinute", Number(v))} width={140} />
         <Selector label="Closes" options={HOURS} value={String(s.closeMinute)} onChange={(v) => v && set("closeMinute", Number(v))} width={140} />
       </HStack>
+      <Selector label="Weekly day off" description="Clients cannot book on this day." options={DAY_OFF_OPTIONS} value={s.weeklyOffDay === null ? OPEN_EVERY_DAY : String(s.weeklyOffDay)} onChange={(v) => v && set("weeklyOffDay", v === OPEN_EVERY_DAY ? null : Number(v))} />
       <TextInput
         label="GSTIN"
         value={s.gstin}

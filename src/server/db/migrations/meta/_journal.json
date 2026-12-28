@@ -29,6 +29,13 @@
       "when": 1798498298936,
       "tag": "0003_day_close",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798498869853,
+      "tag": "0004_shop_setup_import",
+      "breakpoints": true
     }
   ]
 }

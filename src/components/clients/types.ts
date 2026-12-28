@@ -8,6 +8,8 @@ export type ClientDetail = {
   notes: string;
   consent: { service_updates: boolean; marketing: boolean };
   favouriteStylist: string | null;
+  /** Days as "YYYY-MM-DD", the birthday as "MM-DD". */
+  fromOldList: { lastVisitOn: string | null; lastService: string | null; birthdayMd: string | null } | null;
   spend: number;
   visits: {
     id: string;
@@ -28,7 +30,7 @@ export type ClientDetail = {
     payments: { id: string; at: number; amount: number; method: PaymentPart["method"] }[];
     reminderLink: string | null;
   };
-  packages: { id: string; name: string; sessionsLeft: number; sessions: number; expiresAt: number }[];
+  packages: { id: string; name: string; sessionsLeft: number; sessions: number; expiresAt: number; isImported: boolean }[];
   memberships: { id: string; name: string; walletBalance: number; discountPercent: number; expiresAt: number }[];
   consentLog: { purpose: string; granted: boolean; channel: string; noticeVersion: string; at: number }[];
 };

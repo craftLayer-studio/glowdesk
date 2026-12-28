@@ -9,7 +9,7 @@ import { Heading, Text } from "@astryxdesign/core/Text";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Table } from "@astryxdesign/core/Table";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { formatINR, formatIST, formatPhone } from "@/domain";
+import { formatDayIST, formatINR, formatIST, formatPhone, hasPhone, istDateTime } from "@/domain";
 import { postJson, useLive } from "@/lib/live";
 import type { CheckoutTarget } from "../CheckoutDialog";
 import { ReasonDialog, type ReasonAsk } from "../money/ReasonDialog";
@@ -51,14 +51,15 @@ export function ClientDialog({ id, floor, onClose, onCheckout }: { id: string | 
           <HStack gap={2} wrap="wrap">
             <Badge variant={data.consent.service_updates ? "success" : "neutral"} label={data.consent.service_updates ? "Visit updates: yes" : "Visit updates: no"} />
             <Badge variant={data.consent.marketing ? "success" : "neutral"} label={data.consent.marketing ? "Offers: yes" : "Offers: no"} />
-            <Button
+            {hasPhone(data.phone) && <Button
               label={data.consent.marketing ? "Record opt-out of offers" : "Record opt-in to offers (client asked)"}
               size="sm"
               variant="ghost"
               onClick={() => call(`/api/staff/clients/${data.id}/consent`, { purpose: "marketing", granted: !data.consent.marketing }, "Consent updated")}
-            />
+            />}
             <Button label="New bill" size="sm" variant="primary" onClick={() => onCheckout({ customerId: data.id, customerName: data.name, stylistId: null, serviceIds: [] })} />
           </HStack>
+          {data.fromOldList && <Text color="secondary">{oldListText(data.fromOldList)}</Text>}
           <DuesCard key={`dues-${data.dues.owes}`} client={data} isOwner={isOwner} onMoney={setMoney} onReason={setReason} onSaved={saved} />
           <NotesEditor key={data.notes} initial={data.notes} onSave={(notes) => call(`/api/staff/clients/${data.id}`, { notes }, "Notes saved")} />
           <PlansCard client={data} stylists={floor.stylists} isOwner={isOwner} onMoney={setMoney} onReason={setReason} onSaved={saved} />
@@ -82,6 +83,15 @@ export function ClientDialog({ id, floor, onClose, onCheckout }: { id: string | 
       {reason && <ReasonDialog ask={reason} onClose={() => setReason(null)} />}
     </Dialog>
   );
+}
+
+/** A leap year, so 29 February is a real day. The year is not shown. */
+const BIRTHDAY_YEAR = 2024;
+
+function oldListText(old: NonNullable<ClientDetail["fromOldList"]>): string {
+  const visit = old.lastVisitOn && `Last visit in your old list: ${formatDayIST(istDateTime(old.lastVisitOn, 0))}${old.lastService ? ` for ${old.lastService}` : ""}`;
+  const birthday = old.birthdayMd && `Birthday: ${formatDayIST(istDateTime(`${BIRTHDAY_YEAR}-${old.birthdayMd}`, 0)).replace(` ${BIRTHDAY_YEAR}`, "")}`;
+  return [visit, birthday].filter(Boolean).join(". ");
 }
 
 function NotesEditor({ initial, onSave }: { initial: string; onSave: (notes: string) => void }) {
