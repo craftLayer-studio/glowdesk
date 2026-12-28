@@ -1,13 +1,13 @@
 import { and, asc, desc, eq, gt, gte, isNull, sql } from "drizzle-orm";
 import { billHeading, canClaimRecovery, DAY_MS, duesBalance, formatINR, isRecovered, isValidGstin, normaliseGstin, RECOVERY_WINDOW_DAYS, tenderText, upiLink, type PaymentPart } from "@/domain";
-import type { DB, Tx } from "../db/client";
+import type { Conn, DB, Tx } from "../db/client";
 import { customerPackages, customers, duesLedger, memberships, orgs, payments, rebookNudges, reviews, stylists, visitLines, visits } from "../db/schema";
 import { messaging } from "../adapters/messaging";
 import { appUrl } from "../config";
 import { consentFor } from "./customers";
 import { addBillDue, addDue } from "./dues";
 import { notFound, StoreError } from "./errors";
-import { cleanReason, DESK, lockOrg, once, requireOwner, type Actor } from "./guard";
+import { bookingTime, cleanReason, DESK, lockOrg, once, requireOwner, type Actor } from "./guard";
 import { newId } from "./ids";
 import { addPayments, moneyOfVisits } from "./payments";
 
@@ -73,7 +73,7 @@ async function visitForUpdate(tx: Tx, orgId: string, visitId: string) {
 const pendingUpi = (v: Pick<Visit, "tip" | "tipMethod">, unconfirmedPaise: number) => unconfirmedPaise + (v.tipMethod === "upi" ? v.tip : 0);
 
 /** Bills whose UPI money nobody has confirmed yet, oldest first, for the desk screen. */
-export async function awaitingBills(db: DB, orgId: string) {
+export async function awaitingBills(db: Conn, orgId: string) {
   const [[org], rows] = await Promise.all([
     db.select().from(orgs).where(eq(orgs.id, orgId)),
     db
@@ -109,9 +109,10 @@ export interface SettleInput {
 }
 
 /** Close a bill that was waiting for UPI. Nothing closes it by itself. */
-export async function settleAwaiting(db: DB, orgId: string, visitId: string, input: SettleInput, now = new Date(), actor: Actor = DESK) {
+export async function settleAwaiting(db: DB, orgId: string, visitId: string, input: SettleInput, clock = new Date(), actor: Actor = DESK) {
   return db.transaction(async (tx) => {
     const org = await lockOrg(tx, orgId);
+    const now = bookingTime(org, clock);
     return once(tx, orgId, input.requestKey, async () => {
       const { v, customer, stylistName } = await visitForUpdate(tx, orgId, visitId);
       if (v.status !== "awaiting_payment") throw new StoreError(v.status === "void" ? "This bill was cancelled" : "This bill is already paid", 409);
@@ -165,11 +166,11 @@ async function recordOldPayment(tx: Tx, v: Visit, now: Date) {
  * Cancel a wrong bill. The row and its number stay. Payments, dues, package sessions, wallet money and
  * commission go back, and the day close shows it. The app moves no money: the owner hands it back.
  */
-export async function voidBill(db: DB, orgId: string, visitId: string, reasonInput: string, now = new Date(), actor: Actor = DESK) {
+export async function voidBill(db: DB, orgId: string, visitId: string, reasonInput: string, clock = new Date(), actor: Actor = DESK) {
   requireOwner(actor);
   const reason = cleanReason(reasonInput);
   return db.transaction(async (tx) => {
-    await lockOrg(tx, orgId);
+    const now = bookingTime(await lockOrg(tx, orgId), clock);
     const { v } = await visitForUpdate(tx, orgId, visitId);
     if (v.status === "void") throw new StoreError("This bill is already cancelled", 409);
     const ofVisit = and(eq(payments.orgId, orgId), eq(payments.visitId, v.id));
@@ -188,6 +189,8 @@ export async function voidBill(db: DB, orgId: string, visitId: string, reasonInp
         await tx.update(memberships).set({ walletBalancePaise: sql`${memberships.walletBalancePaise} + ${p.amount}` }).where(and(eq(memberships.orgId, orgId), eq(memberships.id, p.membershipId)));
       }
     }
+    // A UPI or card tip came to the shop with this bill, so it goes back too. A cash tip is between the client and the barber.
+    if (v.paidAt && (v.tipMethod === "upi" || v.tipMethod === "card")) giveBack[v.tipMethod] += v.tip;
     const used = lines.flatMap((l) => (l.cpId ? [l.cpId] : []));
     for (const cpId of new Set(used)) {
       const count = used.filter((id) => id === cpId).length;

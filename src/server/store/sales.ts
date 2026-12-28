@@ -3,7 +3,7 @@ import { DAY_MS, formatINR, saleCommission, type PaymentMethod } from "@/domain"
 import type { DB, Tx } from "../db/client";
 import { customerPackages, customers, membershipPlans, memberships, packages, payments, stylists } from "../db/schema";
 import { notFound, StoreError } from "./errors";
-import { cleanReason, DESK, lockOrg, once, requireOwner, type Actor } from "./guard";
+import { bookingTime, cleanReason, DESK, lockOrg, once, requireOwner, type Actor } from "./guard";
 import { newId } from "./ids";
 import { addPayments } from "./payments";
 
@@ -30,9 +30,9 @@ async function planOf(tx: Tx, orgId: string, input: SaleInput) {
 }
 
 /** Sell a package (prepaid sessions) or a membership (wallet credit + discount) to a client. */
-export async function sellPlan(db: DB, orgId: string, input: SaleInput, now = new Date(), actor: Actor = DESK) {
+export async function sellPlan(db: DB, orgId: string, input: SaleInput, clock = new Date(), actor: Actor = DESK) {
   return db.transaction(async (tx) => {
-    await lockOrg(tx, orgId);
+    const now = bookingTime(await lockOrg(tx, orgId), clock);
     return once(tx, orgId, input.requestKey, async () => {
       const [customer] = await tx.select().from(customers).where(and(eq(customers.orgId, orgId), eq(customers.id, input.customerId)));
       if (!customer) throw notFound("Client");
@@ -73,11 +73,11 @@ export async function sellPlan(db: DB, orgId: string, input: SaleInput, now = ne
  * Cancel a package or membership that was sold by mistake. Only while nothing of it is used:
  * after that the owner cancels the bills that used it first.
  */
-export async function cancelSale(db: DB, orgId: string, kind: SaleInput["kind"], id: string, reasonInput: string, now = new Date(), actor: Actor = DESK) {
+export async function cancelSale(db: DB, orgId: string, kind: SaleInput["kind"], id: string, reasonInput: string, clock = new Date(), actor: Actor = DESK) {
   requireOwner(actor);
   const voidReason = cleanReason(reasonInput);
   return db.transaction(async (tx) => {
-    await lockOrg(tx, orgId);
+    const now = bookingTime(await lockOrg(tx, orgId), clock);
     const sale = kind === "package" ? await soldPackage(tx, orgId, id) : await soldMembership(tx, orgId, id);
     if (sale.voidedAt) throw new StoreError("This sale is already cancelled", 409);
     if (sale.isUsed) throw new StoreError("Part of this plan is already used. Cancel the bills that used it first", 409);

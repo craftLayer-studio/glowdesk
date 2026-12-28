@@ -13,3 +13,5 @@ export * from "./crm";
 export * from "./admin";
 export * from "./auth";
 export * from "./jobs";
+export * from "./expenses";
+export * from "./day-close";

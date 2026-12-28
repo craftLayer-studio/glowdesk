@@ -16,6 +16,7 @@ import { postJson, useLive } from "@/lib/live";
 import { AwaitingBills, type AwaitingBill } from "./AwaitingBills";
 import { CheckoutDialog, type CheckoutTarget } from "./CheckoutDialog";
 import { ClientsPanel } from "./ClientsPanel";
+import { DayPanel } from "./day/DayPanel";
 import { NewClientDialog } from "./NewClientDialog";
 
 export interface Floor {
@@ -112,10 +113,11 @@ export function StaffApp() {
       </Grid>
       {msg && <Banner status="error" title={msg} isDismissable onDismiss={() => setMsg(undefined)} />}
       <AwaitingBills bills={data.awaiting} isDemo={data.salon.isDemo} isOwner={data.role === "owner"} onChanged={refresh} />
-      <TabList value={tab} onChange={setTab} hasDivider>
+      <TabList value={tab} onChange={setTab} hasDivider overflow="scroll">
         <Tab value="queue" label={`Walk-in queue (${data.queue.length})`} />
         <Tab value="diary" label={`Today's bookings (${data.appointments.length})`} />
         <Tab value="clients" label="Clients" />
+        <Tab value="day" label="Close day" />
       </TabList>
 
       {tab === "queue" && (
@@ -196,6 +198,7 @@ export function StaffApp() {
       )}
 
       {tab === "clients" && <ClientsPanel floor={data} onCheckout={setCheckout} />}
+      {tab === "day" && <DayPanel />}
 
       <CheckoutDialog
         key={checkout ? `${checkout.customerId}-${checkout.queueEntryId ?? checkout.appointmentId ?? "new"}` : "closed"}

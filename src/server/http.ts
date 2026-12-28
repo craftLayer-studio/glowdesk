@@ -6,12 +6,25 @@ export async function handle(fn: () => unknown): Promise<Response> {
   try {
     return Response.json(await fn(), { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
-    if (err instanceof StoreError || err instanceof BadRequest) {
-      return Response.json({ error: err.message }, { status: err.status });
-    }
-    console.error(err);
-    return Response.json({ error: "Something went wrong" }, { status: 500 });
+    return errorResponse(err);
   }
+}
+
+/** The same for a CSV file to download. */
+export async function handleCsv(fileName: string, fn: () => Promise<string>): Promise<Response> {
+  try {
+    return new Response(await fn(), { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${fileName}"`, "Cache-Control": "no-store" } });
+  } catch (err) {
+    return errorResponse(err);
+  }
+}
+
+function errorResponse(err: unknown): Response {
+  if (err instanceof StoreError || err instanceof BadRequest) {
+    return Response.json({ error: err.message }, { status: err.status });
+  }
+  console.error(err);
+  return Response.json({ error: "Something went wrong" }, { status: 500 });
 }
 
 export class BadRequest extends Error {

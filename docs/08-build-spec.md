@@ -5,6 +5,7 @@
 > | Feature | State | Migration |
 > |---|---|---|
 > | 3. Checkout that matches the counter | Finished on branch `next` | Needs `0002_checkout_payments.sql` |
+> | 4. Day close | Finished on branch `next`, without the consolidated invoice | Needs `0003_day_close.sql` |
 >
 > The other features are not built yet.
 
@@ -130,6 +131,8 @@ Build in this order. Each one is a full slice: domain rule, store, API, screen a
 - Only the owner can reopen the latest close, with a reason. Older closes stay locked. "Share on WhatsApp" opens a `wa.me` summary for an owner who is away.
 
 **Data.** New `day_closes` (`period_start`, `period_end`, `opening_float`, `expected_cash`, `counted_cash`, `difference`, `totals` JSON, `note`, `closed_by`, `reopened_at`). New `expenses` (`amount`, `method`, `type`, `note`, `created_by`). **Screens.** "Close day" on the staff and owner screens. List of past closes with CSV export.
+
+**As built.** The consolidated invoice for bills under ₹200 waits for feature 1. The opening float is typed only for the first close; after that it is what was left in the drawer last time (`day_closes.left_in_drawer`). `expenses` also holds advances, pay and tips handed over (`kind`, `stylist_id`), and a mistake gets a second row with the opposite amount (`reverses_id`). Feature 6 can read the advances from there. The 6 expense types (our choice): products and supplies, tea and snacks, rent and electricity, repairs, taken by the owner or put in the bank, something else. A cash tip never enters the drawer; a UPI or card tip is listed until somebody hands it over. `orgs.books_closed_at` makes sure that a payment saved while somebody closes the day lands in the next close. A first close before 6 am also covers the day before (estimate).
 
 **Acceptance checks.**
 1. Float ₹500, cash bills ₹3,200, expense ₹150 and advance ₹1,000 give expected cash of ₹2,550.

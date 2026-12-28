@@ -4,7 +4,7 @@ import type { DB } from "./client";
 import { createMemoryDb } from "./pglite";
 import * as t from "./schema";
 import { resetDemo, seedDemo } from "./seed";
-import { checkout, clientList, dashboard, moneyOfVisits } from "../store";
+import { checkout, clientList, dashboard, moneyOfVisits, openDay, pastCloses } from "../store";
 
 let db: DB;
 let orgId: string;
@@ -29,6 +29,18 @@ describe("demo salon", () => {
     const owing = (await clientList(db, orgId)).filter((c) => c.owes > 0);
     expect(owing).toHaveLength(3);
     expect((await dashboard(db, orgId)).dues).toEqual({ clients: 3, totalPaise: owing.reduce((s, c) => s + c.owes, 0) });
+  });
+
+  it("has closed days, one with ₹150 missing, and an open day with something to check", async () => {
+    const closes = await pastCloses(db, orgId);
+    expect(closes.map((c) => c.difference)).toEqual([0, 0, -15_000, 0, 0, 0]);
+    const day = await openDay(db, orgId);
+    expect(day).toMatchObject({ openingFloat: 50_000, totals: { bills: { count: 4 }, waiting: { count: 1 }, tips: { upi: 5_000 } }, tipsToHandOver: [{ amountPaise: 5_000 }] });
+    // Everything since the first closed day is in exactly one close.
+    const cash = closes.reduce((s, c) => s + c.totals.cash.bills, 0) + day.totals.cash.bills;
+    const from = closes[closes.length - 1].from;
+    const rows = await db.select().from(t.payments).where(eq(t.payments.orgId, orgId));
+    expect(cash).toBe(rows.filter((p) => p.method === "cash" && p.kind === "bill" && p.receivedAt!.getTime() > from).reduce((s, p) => s + p.amount, 0));
   });
 
   it("can be reset after new bills, dues and payments", async () => {

@@ -60,7 +60,7 @@ MVP web app: Next.js 16.4.6 App Router, React 19.3, TypeScript strict, Astryx 0.
 
 | Path | What |
 |---|---|
-| `src/domain/` | Pure business rules with Vitest tests: money (paise), IST time, phone (E.164), booking overlap and slots, queue position, bill, how a bill is paid (`tender.ts`), dues (`dues.ts`), GST rate from the GSTIN, commission, rebooking nudge planner, reminders, consent, ratings, dashboard metrics, OTP, UPI links |
+| `src/domain/` | Pure business rules with Vitest tests: money (paise), IST time, phone (E.164), booking overlap and slots, queue position, bill, how a bill is paid (`tender.ts`), dues (`dues.ts`), day close (`day-close.ts`), CSV output (`csv.ts`), GST rate from the GSTIN, commission, rebooking nudge planner, reminders, consent, ratings, dashboard metrics, OTP, UPI links |
 | `src/server/db/` | Drizzle schema, client (PGlite or pg), SQL migrations (`migrations/`), demo seed |
 | `src/server/store/` | Use cases and data access; every query filters by `org_id`; multi-step writes in transactions. `store.test.ts` runs against in-memory PGlite. `guard.ts` has the org lock, `once()` and the actor; `test-shop.ts` makes small real shops for tests |
 | `src/server/adapters/messaging.ts` | Messaging interface; the `simulated` sender writes to `outbox` |
@@ -81,6 +81,9 @@ MVP web app: Next.js 16.4.6 App Router, React 19.3, TypeScript strict, Astryx 0.
 - A UPI bill counts as paid only after staff confirm the exact amount (`receivedPaise`), which the server compares with its own total. Until then it is `awaiting_payment`: no revenue, no bill message, no recovered nudge.
 - Money lives in `payments` and `dues_ledger`. Rows are only added. A mistake is marked with `voided_at` or answered with a new row and a reason; bills are never edited or deleted. Bills from before migration 0002 have no `payments` rows: read them through `moneyOfVisits()`.
 - Every change of money runs in a transaction that starts with `lockOrg()`, checks again under the lock, and wraps its work in `once(requestKey)`, so two taps save one thing. Test it with `Promise.all` on a real in-memory database.
+- After `lockOrg()` take the time from `bookingTime(org, clock)`, never `new Date()` straight. A closed day must not change: a payment that waited behind the close belongs to the next one.
+- A day close covers everything after the last close, up to and including its own end. Expected cash comes from `payments`, `expenses` and the last count, never from the screen. Only the owner can open a close again, and only the latest one.
+- Every CSV goes through `toCsv()`, which stops cells from becoming formulas.
 - Who did it comes from the session (`actorOf`), never from the request body. Corrections call `requireOwner(actor)` and `cleanReason(text)`.
 - Revenue, spend and commission count only visits with status `paid`. A tip is never in `total`.
 - A client without a phone has `phone` = `none:<id>`. Check `hasPhone()` before a message or a due.

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
+import type { DayTotals } from "../../domain/day-close";
 
 const id = () => text("id").primaryKey();
 const orgId = () => text("org_id").notNull().references(() => orgs.id, { onDelete: "cascade" });
@@ -25,6 +26,8 @@ export const orgs = pgTable("orgs", {
   duesLimitPaise: integer("dues_limit_paise").notNull().default(200_000),
   /** The biggest discount staff may type without the owner. */
   staffDiscountLimitPercent: integer("staff_discount_limit_percent").notNull().default(10),
+  /** End of the last day close. Money is always booked after it, see bookingTime(). */
+  booksClosedAt: ts("books_closed_at"),
   /** Unguessable token printed in the reception/mirror QR. */
   qrToken: text("qr_token").notNull(),
   isDemo: boolean("is_demo").notNull().default(false),
@@ -287,6 +290,48 @@ export const duesLedger = pgTable("dues_ledger", {
   createdBy: text("created_by").references(() => users.id),
   createdAt: createdAt(),
 }, (t) => [index("dues_customer_idx").on(t.orgId, t.customerId)]);
+
+/**
+ * Money that leaves the shop: expenses, and advances, pay and tips for one barber.
+ * Rows are only added. A mistake gets a second row with the opposite amount, linked by `reverses_id`.
+ */
+export const expenses = pgTable("expenses", {
+  id: id(),
+  orgId: orgId(),
+  kind: text("kind", { enum: ["expense", "advance", "pay", "tip"] }).notNull(),
+  /** Only for `expense`. */
+  type: text("type", { enum: ["supplies", "tea", "rent", "repairs", "owner", "other"] }),
+  amount: integer("amount").notNull(),
+  method: text("method", { enum: ["cash", "upi", "card"] }).notNull(),
+  note: text("note").notNull().default(""),
+  stylistId: text("stylist_id").references(() => stylists.id),
+  reversesId: text("reverses_id").references((): AnyPgColumn => expenses.id),
+  createdBy: text("created_by").references(() => users.id),
+  createdAt: createdAt(),
+}, (t) => [index("expenses_org_created_idx").on(t.orgId, t.createdAt), uniqueIndex("expenses_reverses_uq").on(t.reversesId)]);
+
+/** One count of the drawer. It covers everything after `period_start`, up to and including `period_end`. */
+export const dayCloses = pgTable("day_closes", {
+  id: id(),
+  orgId: orgId(),
+  periodStart: ts("period_start").notNull(),
+  periodEnd: ts("period_end").notNull(),
+  openingFloat: integer("opening_float").notNull(),
+  expectedCash: integer("expected_cash").notNull(),
+  countedCash: integer("counted_cash").notNull(),
+  /** Counted minus expected. Below zero: cash is missing. */
+  difference: integer("difference").notNull(),
+  /** Stays in the drawer. It is the opening float of the next close. */
+  leftInDrawer: integer("left_in_drawer").notNull(),
+  totals: jsonb("totals").$type<DayTotals>().notNull(),
+  note: text("note").notNull().default(""),
+  closedBy: text("closed_by").references(() => users.id),
+  /** Set: this close no longer counts. The next one covers its period again. */
+  reopenedAt: ts("reopened_at"),
+  reopenedBy: text("reopened_by").references(() => users.id),
+  reopenReason: text("reopen_reason").notNull().default(""),
+  createdAt: createdAt(),
+}, (t) => [index("day_closes_org_end_idx").on(t.orgId, t.periodEnd)]);
 
 /** What a money action answered, by the key its screen made. A second tap or a retry gets the same answer and saves nothing. */
 export const savedActions = pgTable("saved_actions", {

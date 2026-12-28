@@ -100,8 +100,8 @@ On Workers the app opens a node-postgres pool over `HYPERDRIVE` per request and 
 | Live ticket with queue position (after joining) | `/q/<qr>/t/<ticket>` |
 | Booking page with cancel and opt-out | `/q/<qr>/b/<booking>` |
 | Staff sign-in (phone + OTP, code shown on screen in demo) | `/login`: owner 98260 00001, reception 98260 00002 |
-| Front desk: live queue, today's diary, checkout, clients CRM, dues, sell packages | `/staff` |
-| Owner: dashboard, rebooking nudges, menu, stylists, packages, WhatsApp outbox, settings | `/owner` |
+| Front desk: live queue, today's diary, checkout, clients CRM, dues, sell packages, close day | `/staff` |
+| Owner: dashboard, close day, rebooking nudges, menu, stylists, packages, WhatsApp outbox, settings | `/owner` |
 | Printable QR standees | `/owner/qr` |
 | Rate a visit (link shown after each bill) | `/r/<token>` |
 
@@ -112,6 +112,13 @@ On Workers the app opens a node-postgres pool over `HYPERDRIVE` per request and 
 3. Dues: tap **Pay later: put it on dues**. Then open **Clients**, tap the line that says who owes money, open a client, and take a payment, write it off, or send a reminder from your own WhatsApp.
 4. Discount, tip, another barber: open the line above the total. Reception (98260 00002) can give 10% at most.
 5. Cancel a bill: in the client's visit history tap **Cancel** and type why. Only the owner sees this button.
+
+**Try the day close.** Open **Close day** on `/staff` or `/owner`. The demo has six closed days; on one of them ₹150 is missing.
+
+1. Under "Money paid out" save an expense: ₹40, Tea and snacks, "Tea". The amount that must be in the drawer goes down.
+2. Type the cash you counted. More than ₹100 off needs a note. Tap **Close the day** and check the amounts.
+3. Make a bill on the desk: it is in the next close, not in the closed one.
+4. As the owner, tap **Open again** on the latest close, or **Share on WhatsApp**, or **Download as CSV**.
 
 ## Built vs planned
 
@@ -128,6 +135,7 @@ On Workers the app opens a node-postgres pool over `HYPERDRIVE` per request and 
 | 8c Dues (udhaar): limit per client, oldest cleared first, write-off with a reason, WhatsApp reminder a person sends | Built |
 | 8d Discount at the counter (staff limit), tip for one barber, another barber per service | Built. The tip is not part of the bill |
 | 8e Cancel a bill or an unused package sale, owner only, with a reason | Built. The bill and its number stay. The app moves no money: the owner hands it back |
+| 8f Day close: expected cash, counted cash, difference with a note, expenses, advances, tips handed over, past closes with CSV and a WhatsApp text | Built. The consolidated invoice for bills under ₹200 is not built (it needs feature 1 of [08](docs/08-build-spec.md)) |
 | 8a GST: 5% and "Tax invoice" with a valid GSTIN, no tax and "Bill" without one | Built (added on top of menu prices) |
 | 8b Menu prices that include GST, CGST/SGST split, yearly bill numbers | Planned ([08](docs/08-build-spec.md), feature 1) |
 | 9 Stylist commission rules (percent/flat, service override, package sales), daily report | Built |

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { DayPanel } from "./day/DayPanel";
 import { DashboardPanel } from "./owner/DashboardPanel";
 import { MenuPanel } from "./owner/MenuPanel";
 import { MessagesPanel } from "./owner/MessagesPanel";
@@ -22,6 +23,7 @@ export function OwnerApp() {
       </VStack>
       <TabList value={tab} onChange={setTab} hasDivider overflow="scroll">
         <Tab value="dashboard" label="Dashboard" />
+        <Tab value="day" label="Close day" />
         <Tab value="nudges" label="Rebooking" />
         <Tab value="menu" label="Service menu" />
         <Tab value="team" label="Stylists" />
@@ -30,6 +32,7 @@ export function OwnerApp() {
         <Tab value="settings" label="Settings" />
       </TabList>
       {tab === "dashboard" && <DashboardPanel />}
+      {tab === "day" && <DayPanel />}
       {tab === "nudges" && <NudgesPanel />}
       {tab === "menu" && <MenuPanel />}
       {tab === "team" && <TeamPanel />}

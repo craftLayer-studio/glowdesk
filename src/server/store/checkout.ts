@@ -20,7 +20,7 @@ import { appUrl } from "../config";
 import { billDocument, creditNudge, writeBillMessage } from "./bills";
 import { addBillDue, duesFor } from "./dues";
 import { notFound, StoreError } from "./errors";
-import { DESK, lockOrg, once, type Actor } from "./guard";
+import { bookingTime, DESK, lockOrg, once, type Actor } from "./guard";
 import { newId, newToken } from "./ids";
 import { addPayments } from "./payments";
 
@@ -225,11 +225,11 @@ async function usePrepaid(tx: Tx, orgId: string, bill: Bill, membershipId: strin
  * close the appointment or queue entry, credit any open rebooking nudge as recovered (demo salon only),
  * and write the bill plus a review request to the outbox (if the client allowed service updates).
  */
-export async function checkout(db: DB, orgId: string, input: CheckoutInput, now = new Date(), actor: Actor = DESK) {
+export async function checkout(db: DB, orgId: string, input: CheckoutInput, clock = new Date(), actor: Actor = DESK) {
   return wrapBillError(() =>
     db.transaction(async (tx) => {
       // One checkout at a time per salon: a second tap sees the closed visit, and bill numbers and prepaid balances stay right.
-      await lockOrg(tx, orgId);
+      const now = bookingTime(await lockOrg(tx, orgId), clock);
       return once(tx, orgId, input.requestKey, async () => {
         const { org, customer, stylist, bill, membership, sessions, serviceMinutes } = await loadContext(tx, orgId, input, now, actor);
         requireSameTotal(input, bill.total);

@@ -3,7 +3,7 @@ import { duesBalance, formatINR, hasPhone, openDues, type PaymentMethod } from "
 import type { Conn, DB, Tx } from "../db/client";
 import { customers, duesLedger, payments, visits } from "../db/schema";
 import { notFound, StoreError } from "./errors";
-import { cleanReason, DESK, lockOrg, once, requireOwner, type Actor } from "./guard";
+import { bookingTime, cleanReason, DESK, lockOrg, once, requireOwner, type Actor } from "./guard";
 import { newId } from "./ids";
 import { addPayments } from "./payments";
 
@@ -84,9 +84,9 @@ export interface DuePaymentInput {
 }
 
 /** The client pays old dues. The oldest due is cleared first. */
-export async function payDues(db: DB, orgId: string, customerId: string, input: DuePaymentInput, now = new Date(), actor: Actor = DESK) {
+export async function payDues(db: DB, orgId: string, customerId: string, input: DuePaymentInput, clock = new Date(), actor: Actor = DESK) {
   return db.transaction(async (tx) => {
-    await lockOrg(tx, orgId);
+    const now = bookingTime(await lockOrg(tx, orgId), clock);
     return once(tx, orgId, input.requestKey, async () => {
       const { customer, owes } = await clientOf(tx, orgId, customerId);
       if (owes <= 0) throw new StoreError("This client owes nothing", 409);
@@ -101,11 +101,11 @@ export async function payDues(db: DB, orgId: string, customerId: string, input: 
 }
 
 /** The owner gives up on a due. No money moves. */
-export async function writeOffDues(db: DB, orgId: string, customerId: string, input: { amountPaise: number; reason: string; requestKey?: string }, now = new Date(), actor: Actor = DESK) {
+export async function writeOffDues(db: DB, orgId: string, customerId: string, input: { amountPaise: number; reason: string; requestKey?: string }, clock = new Date(), actor: Actor = DESK) {
   requireOwner(actor);
   const note = cleanReason(input.reason);
   return db.transaction(async (tx) => {
-    await lockOrg(tx, orgId);
+    const now = bookingTime(await lockOrg(tx, orgId), clock);
     return once(tx, orgId, input.requestKey, async () => {
       const { customer, owes } = await clientOf(tx, orgId, customerId);
       if (!Number.isInteger(input.amountPaise) || input.amountPaise <= 0 || input.amountPaise > owes) throw new StoreError(`Type an amount up to ${formatINR(Math.max(0, owes))}`, 409);
@@ -116,10 +116,10 @@ export async function writeOffDues(db: DB, orgId: string, customerId: string, in
 }
 
 /** A cancelled bill can leave the shop owing the client. The owner hands that money back. */
-export async function giveBackCredit(db: DB, orgId: string, customerId: string, input: { method: Exclude<PaymentMethod, "wallet">; requestKey?: string }, now = new Date(), actor: Actor = DESK) {
+export async function giveBackCredit(db: DB, orgId: string, customerId: string, input: { method: Exclude<PaymentMethod, "wallet">; requestKey?: string }, clock = new Date(), actor: Actor = DESK) {
   requireOwner(actor);
   return db.transaction(async (tx) => {
-    await lockOrg(tx, orgId);
+    const now = bookingTime(await lockOrg(tx, orgId), clock);
     return once(tx, orgId, input.requestKey, async () => {
       const { customer, owes } = await clientOf(tx, orgId, customerId);
       if (owes >= 0) throw new StoreError("The shop owes this client nothing", 409);
@@ -131,11 +131,11 @@ export async function giveBackCredit(db: DB, orgId: string, customerId: string, 
 }
 
 /** A due payment typed by mistake. The payment stays in the book, marked as cancelled, and the client owes the money again. */
-export async function cancelDuePayment(db: DB, orgId: string, paymentId: string, reason: string, now = new Date(), actor: Actor = DESK) {
+export async function cancelDuePayment(db: DB, orgId: string, paymentId: string, reason: string, clock = new Date(), actor: Actor = DESK) {
   requireOwner(actor);
   const note = cleanReason(reason);
   return db.transaction(async (tx) => {
-    await lockOrg(tx, orgId);
+    const now = bookingTime(await lockOrg(tx, orgId), clock);
     const [p] = await tx
       .select()
       .from(payments)

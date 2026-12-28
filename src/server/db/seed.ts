@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { DAY_MS, MINUTE_MS, NOTICE_VERSION, istDate, istDateTime, priceVisit, serviceGstPercent, startOfDayIST } from "@/domain";
 import type { DB } from "./client";
 import * as t from "./schema";
-import { seedPayments } from "./seed-money";
+import { seedClosedDays, seedOpenBills, seedPayments } from "./seed-money";
 import { newId, newToken } from "../store/ids";
 import { DEMO } from "../demo";
 
@@ -61,9 +61,10 @@ export async function seedDemo(db: DB, nowMs = Date.now()) {
     isDemo: true,
     createdAt: new Date(nowMs - 120 * DAY_MS),
   });
+  const desk = { userId: newId(), role: "staff" as const };
   await db.insert(t.users).values([
     { id: newId(), orgId, phone: DEMO.ownerPhone, name: "Rakesh Jain", role: "owner" },
-    { id: newId(), orgId, phone: DEMO.staffPhone, name: "Komal Verma", role: "staff" },
+    { id: desk.userId, orgId, phone: DEMO.staffPhone, name: "Komal Verma", role: "staff" },
   ]);
 
   const stylistRows = [
@@ -238,6 +239,17 @@ export async function seedDemo(db: DB, nowMs = Date.now()) {
     };
   });
   if (reviewRows.length) await db.insert(t.reviews).values(reviewRows);
+
+  // Six closed days, then the bills since last night: cash, a split, a UPI tip and one that waits for its UPI money.
+  await seedClosedDays(db, orgId, nowMs, desk, arjun.id);
+  const regulars = clients.filter((c) => !c.oneOff && c.gender === "men").slice(20, 25);
+  await seedOpenBills(db, orgId, nowMs, desk, [
+    { customerId: regulars[0].id, stylistId: imran.id, serviceId: S.menCut.id, minutesAgo: 170, pay: () => ({ method: "cash" }) },
+    { customerId: regulars[1].id, stylistId: arjun.id, serviceId: S.beard.id, minutesAgo: 140, pay: () => ({ method: "cash" }) },
+    { customerId: regulars[2].id, stylistId: imran.id, serviceId: S.menCut.id, minutesAgo: 105, pay: (total) => ({ payments: [{ method: "cash", amountPaise: 10_000 }, { method: "upi", amountPaise: total - 10_000 }], receivedPaise: total - 10_000 }) },
+    { customerId: regulars[3].id, stylistId: imran.id, serviceId: S.menCut.id, minutesAgo: 60, pay: (total) => ({ method: "upi", tip: { paise: 5_000, method: "upi" }, receivedPaise: total + 5_000 }) },
+    { customerId: regulars[4].id, stylistId: arjun.id, serviceId: S.beard.id, minutesAgo: 8, pay: () => ({ method: "upi", awaitUpi: true }) },
+  ]);
 
   // Today (or tomorrow, if the salon has closed): a few bookings in the diary.
   const nowMinute = Math.floor((nowMs - today) / MINUTE_MS);

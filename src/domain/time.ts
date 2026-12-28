@@ -49,3 +49,8 @@ export function formatIST(at: number): string {
 export function formatTimeIST(at: number): string {
   return new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" }).format(at);
 }
+
+/** A date with its year, in IST: "5 Jan 2027". */
+export function formatDayIST(at: number): string {
+  return new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }).format(at);
+}

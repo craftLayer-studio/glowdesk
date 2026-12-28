@@ -31,6 +31,14 @@ export async function lockOrg(tx: Tx, orgId: string) {
 }
 
 /**
+ * When a money action counts. A payment that waited behind "Close day" was asked for before the close and saved after it:
+ * it must fall in the next close, not in the closed one.
+ */
+export function bookingTime(org: { booksClosedAt: Date | null }, clock: Date): Date {
+  return org.booksClosedAt && org.booksClosedAt >= clock ? new Date(org.booksClosedAt.getTime() + 1) : clock;
+}
+
+/**
  * Run a money action once per `key`. The screen makes one key per open form, so a double tap or a retry
  * after a lost connection gets the first answer back. Call it after lockOrg().
  */

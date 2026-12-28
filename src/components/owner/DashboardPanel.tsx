@@ -86,7 +86,7 @@ export function DashboardPanel() {
       </Grid>
       <VStack gap={2}>
         <Heading level={2}>Revenue and commission by stylist</Heading>
-        <Text type="supporting" color="secondary">Pick Today for the day-close commission report.</Text>
+        <Text type="supporting" color="secondary">Pick Today for the commission of today. The cash count is in Close day.</Text>
         <Table
           data={data.byStylist}
           idKey="stylistId"
