@@ -228,7 +228,7 @@ This is a product summary, not tax advice. Ask a chartered accountant before lau
 
 - **DPDP Act, old client lists.** Where a person gave consent before the Act starts, the shop must send a notice "as soon as it is reasonably practicable" and may continue until consent is withdrawn (section 5(2), [Act text](https://www.meity.gov.in/static/uploads/2024/06/2bf1f0e9f04e6fb4f8fef35e82c42aa5.pdf)). A phone contact with no record of consent is weak ground. So imported clients start with marketing off.
 - **Dates.** Notice and consent duties start around 13 May 2027 ([PIB](https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/nov/doc20251117695301.pdf), snippet only).
-- **Google reviews.** Businesses should not "Discourage or prohibit negative reviews, or selectively solicit positive reviews from customers" ([Google](https://support.google.com/contributionpolicy/answer/7400114?hl=en)). The same page warns against pressing people to review while they are on the premises. Our `src/domain/review.ts` sends 4 and 5 stars to Google and keeps 1 to 3 private. That is selective.
+- **Google reviews.** Businesses should not "Discourage or prohibit negative reviews, or selectively solicit positive reviews from customers" ([Google](https://support.google.com/contributionpolicy/answer/7400114?hl=en)). The same page warns against pressing people to review while they are on the premises. Our `src/domain/review.ts` sent 4 and 5 stars to Google and kept 1 to 3 private. That was selective. Fixed on 2026-12-29: every rating gets the same link.
 
 ## The first hour
 

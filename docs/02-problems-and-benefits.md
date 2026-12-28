@@ -12,7 +12,7 @@ Figures marked (estimate) are reasoned assumptions to be replaced with pilot dat
 | Client data lives in stylists' personal phones; senior stylist leaves and takes regulars | Client list owned by the salon, stylist sees only first name + history in staff app | Business keeps its clients when staff change | Retention |
 | Commission disputes every month end | Rule-based commission, visible daily to each stylist | Fewer disputes, less owner time on maths | Activation |
 | Cash leakage: no record of who billed what | Every bill tied to stylist and payment mode; daily close | Owner trusts the numbers without being at the counter | Activation |
-| Few Google reviews, rank below chain salons | Review request after every visit, routes happy clients to Google | More reviews, better local search rank | Acquisition |
+| Few Google reviews, rank below chain salons | Review request after every visit, with the same Google link for every client | More reviews, better local search rank | Acquisition |
 | Packages sold on paper cards get lost or disputed | Digital packages and memberships with balance on client's WhatsApp | More prepaid cash; fewer disputes | Revenue |
 | Consumables (colour, wax, bleach) run out mid-day | Low-stock alert based on services done (P1) | No lost services; less emergency buying | Retention |
 

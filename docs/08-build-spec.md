@@ -24,6 +24,20 @@ This file turns [07 deep research](07-deep-research.md) into work. It was writte
 | 16 | Hindi on the chair screen | [First hour](07-deep-research.md#the-first-hour) | English only | Labels only, in feature 2 | Should |
 | 17 | Work without internet | [Where we can win](07-deep-research.md#where-we-can-win) | None | State it openly to pilots | Later |
 
+### Fixed early, without a database change
+
+On 2026-12-29 these parts went out ahead of the features below. The table above describes the code before them.
+
+| Gap | Done | Still to build |
+|---|---|---|
+| 1, 2 | 5% with a valid GSTIN, no tax and the heading "Bill" without one. `src/domain/gst.ts` decides. The owner cannot pick a rate | The "registered" setting, SAC code, CGST and SGST lines, bill numbers, turnover meter |
+| 3 | Nothing. GST is still added on top of menu prices, so a registered shop bills a ₹180 haircut at ₹189 | "Menu prices include GST", in feature 1 |
+| 5 | A stale chair hides the time and shows "Ask at the shop". "Stale" uses only the time in the chair | Barbers present, undo, skip, pause |
+| 6 | UPI QR for the exact amount first. The bill is saved when staff tap **Received** | `awaiting_payment` status, split payment, dues. A package or membership sale by UPI has no QR step yet |
+| 11 | No screen says "sent" for a simulated message. Recovered rupees show only for the demo salon, labelled as demo data | "Today's messages" with **Sent**, in feature 7 |
+| 12 | The 4-star rule is gone. New rows leave `reviews.route` empty | Asking 2 hours after the bill |
+| 13 | Consent channel is "staff" when staff add the client. A public form never changes a saved name, and the ticket and booking pages no longer show the name | Keeping the different name as a note |
+
 ## Build next
 
 Build in this order. Each one is a full slice: domain rule, store, API, screen and tests.

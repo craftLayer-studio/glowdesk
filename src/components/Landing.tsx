@@ -13,17 +13,17 @@ import { Table } from "@astryxdesign/core/Table";
 const FEATURES = [
   { title: "QR walk-in queue", text: "Clients scan at reception, pick a service and see their live place in line on their phone. No shouting names, no Sunday arguments." },
   { title: "Booking by stylist", text: "Service menu with prices and durations. Clients pick a stylist and a free slot; two bookings can never overlap for the same stylist." },
-  { title: "Rebooking nudges", text: "Each service has a cycle (haircut 28 days, facial 30). When it runs out, opted-in clients get a WhatsApp nudge. You see the rupees that came back." },
-  { title: "Checkout and commission", text: "GST bill with cash, UPI, card or wallet. Stylist commission (percent or flat, with service overrides) is worked out on every bill." },
+  { title: "Rebooking nudges", text: "Each service has a cycle (haircut 28 days, facial 30). When it runs out, GlowDesk writes a WhatsApp nudge for each opted-in client. Sending is simulated for now." },
+  { title: "Checkout and commission", text: "Bills with cash, UPI, card or wallet. The UPI QR comes first, and the bill is saved when you tap Received. A salon with a GSTIN gives a tax invoice with 5% GST; one without gives a plain bill with no tax. Stylist commission (percent or flat, with service overrides) is worked out on every bill." },
   { title: "Packages and memberships", text: "Sell 6-facial packs and prepaid wallets. Sessions and member discounts apply at checkout automatically." },
-  { title: "Review funnel", text: "After each bill, a rating link. 4 and 5 stars go to your Google page; 1 to 3 stars come privately to you first." },
+  { title: "Ratings and Google reviews", text: "After each bill, a rating link. Every client can leave you a private comment, and every client gets the same link to your Google page." },
 ];
 
 const WALKTHROUGH = [
   { title: "Scan as a client", text: "Open the salon QR page on your phone, join the queue and watch your live position." },
   { title: "Run the front desk", text: "Sign in as reception (the demo code shows on screen). Start the next client, then check them out." },
   { title: "See the money", text: "Sign in as the owner: chair utilisation, revenue and commission by stylist, repeat rate, recovered revenue." },
-  { title: "Send rebooking nudges", text: "Owner, Rebooking tab: send due nudges, then read them in the WhatsApp outbox." },
+  { title: "Write rebooking nudges", text: "Owner, Rebooking tab: write the due nudges, then read them in the WhatsApp outbox. No client gets them." },
 ];
 
 const PRICING = [

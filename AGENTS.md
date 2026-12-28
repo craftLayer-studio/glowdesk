@@ -28,7 +28,7 @@ The commercial thesis: Indian salons do not lack billing software, they lack **r
 | Package | Prepaid bundle of sessions (for example 6 facials). |
 | Membership | Prepaid wallet or annual plan with a discount on all services. |
 | Commission rule | Percentage or flat amount a stylist earns per service, product or package sold. |
-| Recovered revenue | Bill value of visits that followed a GlowDesk nudge within 14 days. The headline ROI metric. |
+| Recovered revenue | Bill value of visits that followed a GlowDesk nudge within 14 days. The headline ROI metric. Only a nudge that was really sent counts; until then only the demo salon shows it, labelled as demo data. |
 | Mirror QR | Acrylic QR standee or sticker at each mirror or reception. |
 
 ## Decisions made
@@ -60,7 +60,7 @@ MVP web app: Next.js 16.4.6 App Router, React 19.3, TypeScript strict, Astryx 0.
 
 | Path | What |
 |---|---|
-| `src/domain/` | Pure business rules with Vitest tests: money (paise), IST time, phone (E.164), booking overlap and slots, queue position, bill/GST, commission, rebooking nudge planner, reminders, consent, review routing, dashboard metrics, OTP, UPI links |
+| `src/domain/` | Pure business rules with Vitest tests: money (paise), IST time, phone (E.164), booking overlap and slots, queue position, bill, GST rate from the GSTIN, commission, rebooking nudge planner, reminders, consent, ratings, dashboard metrics, OTP, UPI links |
 | `src/server/db/` | Drizzle schema, client (PGlite or pg), SQL migrations (`migrations/`), demo seed |
 | `src/server/store/` | Use cases and data access; every query filters by `org_id`; multi-step writes in transactions. `store.test.ts` runs against in-memory PGlite |
 | `src/server/adapters/messaging.ts` | Messaging interface; the `simulated` sender writes to `outbox` |
@@ -77,6 +77,11 @@ MVP web app: Next.js 16.4.6 App Router, React 19.3, TypeScript strict, Astryx 0.
 - Money is integer paise; times are UTC `timestamptz`, shown in Asia/Kolkata.
 - Never trust client totals: bills are priced on the server from the menu, packages and memberships.
 - Every business row has `org_id`; every query filters by it. Public links use unguessable tokens.
+- GST on a new bill comes only from `serviceGstPercent(gstin)`: 5% with a valid GSTIN, otherwise 0. Never read `orgs.gst_percent`. Without a GSTIN no screen or bill mentions tax.
+- A UPI bill is saved only after staff confirm the exact amount (`receivedPaise`), which the server compares with its own total.
+- Every rating gets the same Google link and private comment box. Never route by stars: Google forbids it.
+- A public form never changes or shows a saved client name. Consent is logged as "staff" when staff add the client, "qr" when the client does.
+- No screen may say a message was sent while the sender is simulated.
 - Marketing messages only to clients whose latest `consent_records` row for `marketing` is granted. Max 2 per 30 days.
 - New integrations go behind an adapter with a simulated implementation. No third-party network calls.
 - UI: Astryx components and tokens only, no raw `div`/`span`, hex or px; brand via the theme. Demo data stays labelled Demo.

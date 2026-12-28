@@ -22,7 +22,7 @@ USD equivalents use ₹85 = $1 (estimate). Prices exclude GST (18%, estimate, co
 | Online booking with stylist choice | No | Yes | Yes | Yes |
 | WhatsApp reminders | No | Yes | Yes | Yes |
 | Rebooking nudges + recovered-revenue dashboard | No | Basic (haircut cycle only) | Full (all services, follow-up, offers) | Full |
-| Google review funnel | No | Yes | Yes | Yes |
+| Ratings and Google review link | No | Yes | Yes | Yes |
 | GST billing, daily close | No | Yes | Yes | Yes |
 | Stylist commission + staff app | No | No | Yes | Yes |
 | Packages and memberships (P1) | No | No | Yes | Yes |

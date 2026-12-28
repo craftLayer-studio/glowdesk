@@ -22,7 +22,7 @@ Not for: 20+ outlet chains that need full ERP (Zenoti's market), or solo home-se
 | WhatsApp reminders and rebooking nudges by service cycle | Retention |
 | Stylist commission and daily sales report | Activation (staff adoption), retention |
 | Packages and memberships with prepaid balance | Revenue (ARPU), retention |
-| Google review funnel after each visit | Acquisition |
+| Rating link after each visit: every client gets the same private comment box and the same Google link | Acquisition |
 
 Full list with P0/P1/P2 priorities: [docs/01-product-plan.md](docs/01-product-plan.md).
 
@@ -45,7 +45,7 @@ WhatsApp messages are billed as prepaid credits at Meta's rate plus a margin. De
 
 ## Status
 
-**MVP, demo data, simulated messaging and payments.** Live at [glowdesk.craftlayer.store](https://glowdesk.craftlayer.store) once deployed. Support: glowdesk@craftlayer.store. The demo salon ("Kesar Glow Unisex Salon", Indore) and all its clients are fictional and labelled Demo. WhatsApp and SMS go to an outbox table shown in the app; nothing leaves the machine. Payments are recorded, with a free UPI intent link; no gateway.
+**MVP, demo data, simulated messaging and payments.** Live at [glowdesk.craftlayer.store](https://glowdesk.craftlayer.store) once deployed. Support: glowdesk@craftlayer.store. The demo salon ("Kesar Glow Unisex Salon", Indore) and all its clients are fictional and labelled Demo. WhatsApp and SMS go to an outbox table shown in the app; nothing leaves the machine. Payments are recorded by staff, with a free UPI QR and link; no gateway. "Recovered revenue" is shown only for the demo salon and is labelled demo data, because no nudge is really sent yet.
 
 ## How to run
 
@@ -103,28 +103,30 @@ On Workers the app opens a node-postgres pool over `HYPERDRIVE` per request and 
 | Front desk: live queue, today's diary, checkout, clients CRM, sell packages | `/staff` |
 | Owner: dashboard, rebooking nudges, menu, stylists, packages, WhatsApp outbox, settings | `/owner` |
 | Printable QR standees | `/owner/qr` |
-| Review funnel (link sent after each bill) | `/r/<token>` |
+| Rate a visit (link shown after each bill) | `/r/<token>` |
 
 ## Built vs planned
 
 | Feature (docs/01 #) | Status |
 |---|---|
-| 1 QR walk-in queue with live position | Built |
+| 1 QR walk-in queue with live position | Built. Shows "Ask at the shop" instead of a time when someone has been in a chair too long |
 | 2 Service menu with prices, durations, category | Built |
 | 3 Booking by service, stylist and slot; no overlaps per stylist (row lock + check) | Built |
-| 4 DPDP consent: two unticked opt-ins, consent log, opt-out | Built |
+| 4 DPDP consent: two unticked opt-ins, consent log (client or staff), opt-out | Built |
 | 5 Client CRM: history, spend, favourite stylist, notes | Built |
 | 6 WhatsApp confirmations and 24 h / 2 h reminders | Built (simulated outbox) |
-| 7 Service-cycle rebooking nudges, follow-up, 2/month cap, recovered revenue | Built (simulated outbox) |
-| 8 Billing with GST, cash/UPI/card/wallet, UPI intent link | Built (one method per bill; no split tender) |
+| 7 Service-cycle rebooking nudges, follow-up, 2/month cap, recovered revenue | Built (simulated outbox; recovered revenue is demo data only until messages are really sent) |
+| 8 Billing with cash/UPI/card/wallet; UPI QR first, saved when staff tap "Received" | Built (one method per bill; no split tender) |
+| 8a GST: 5% and "Tax invoice" with a valid GSTIN, no tax and "Bill" without one | Built (added on top of menu prices) |
+| 8b Menu prices that include GST, CGST/SGST split, yearly bill numbers | Planned ([08](docs/08-build-spec.md), feature 1) |
 | 9 Stylist commission rules (percent/flat, service override, package sales), daily report | Built |
-| 10 Review funnel (4-5 stars to Google, 1-3 private) | Built |
+| 10 Ratings: same Google link and private comment box for every rating | Built |
 | 11 Owner daily WhatsApp summary | Built (on demand; no scheduler yet) |
 | 12 Packages and memberships with prepaid wallet | Built (P1, pulled forward) |
 | Owner dashboard: chair utilisation, revenue by stylist, repeat rate | Built |
 | P1/P2: inventory, loyalty, birthday offers, gallery, deposits, win-back, multi-outlet | Planned |
 
-Not yet: real WhatsApp BSP, payment gateway, a cron for daily jobs (owner presses "Send due reminders and nudges"), setup wizard for new salons.
+Not yet: real WhatsApp BSP, payment gateway, a cron for daily jobs (owner presses "Write due reminders and nudges"), setup wizard for new salons.
 
 ## Documents
 

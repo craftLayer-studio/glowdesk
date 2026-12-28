@@ -32,7 +32,7 @@ Every independent salon in India knows which clients are due, nudges them on Wha
 2. Opens web page (no app). Sees current wait, picks service and optional stylist.
 3. Enters name and phone; OTP or WhatsApp click-to-verify. Sees consent notice with two options: booking updates (required for queue) and offers and reminders (optional, unticked).
 4. Gets queue number and live position. WhatsApp message "You are 2nd in line" and "Your turn in 5 minutes".
-5. After service: bill, optional UPI payment link, review request, rebooking reminder scheduled by service cycle.
+5. After service: UPI QR if they pay by UPI, bill, review request, rebooking reminder scheduled by service cycle.
 
 ### Appointment booking (P0)
 
@@ -46,7 +46,7 @@ Every independent salon in India knows which clients are due, nudges them on Wha
 1. Each service has a cycle in days (defaults: men's haircut 28, beard 14, women's haircut 45, colour 50, facial 30, waxing 21, manicure 21; all editable; defaults are estimates).
 2. At day = cycle, client with marketing opt-in gets "Hi Neha, it has been 6 weeks since your haircut with Imran. Book your slot: [link]".
 3. If no booking in 7 days, one follow-up with an optional offer set by owner. Then stop until next cycle. Maximum 2 marketing messages per client per month.
-4. Booking within 14 days counts as recovered revenue.
+4. A visit within 14 days of a message that was really sent counts as recovered revenue.
 
 ### Owner daily loop (P0)
 
@@ -55,7 +55,7 @@ Every independent salon in India knows which clients are due, nudges them on Wha
 
 ## Features by phase
 
-Build status (MVP code in this repo, 2026-11): every P0 row and #12 packages/memberships are marked "(built)". Messaging and payments are simulated.
+Build status (MVP code in this repo, 2026-11): every P0 row and #12 packages/memberships are marked "(built)". Messaging and payments are simulated. Menu prices that include GST are not built yet: a salon with a GSTIN adds 5% on top.
 
 Priority: P0 = MVP, sellable in 6–8 weeks. P1 = months 3–5. P2 = months 6–12.
 
@@ -68,9 +68,9 @@ Priority: P0 = MVP, sellable in 6–8 weeks. P1 = months 3–5. P2 = months 6–
 | 5 | Client CRM: visit history, spend, favourite stylist, notes (allergies, colour formula) | P0 (built) | CRM | Retention |
 | 6 | WhatsApp booking confirmations and reminders | P0 (built) | Messaging | Retention (no-shows) |
 | 7 | Service-cycle rebooking nudges with recovered-revenue tracking | P0 (built) | Messaging, analytics | Retention, revenue |
-| 8 | Simple billing with GST invoice, UPI/cash/card split | P0 (built) | Payments | Activation |
+| 8 | Simple billing by UPI, cash, card or wallet; GST invoice when the salon has a GSTIN | P0 (built) | Payments | Activation |
 | 9 | Stylist commission rules and daily commission report (staff app) | P0 (built) | Staff app | Activation (staff adoption) |
-| 10 | Google review funnel after visit | P0 (built) | Reviews | Acquisition |
+| 10 | Rating and Google review link after visit, the same for every rating | P0 (built) | Reviews | Acquisition |
 | 11 | Owner daily WhatsApp summary | P0 (built) | Analytics | Retention (of the salon) |
 | 12 | Packages and memberships with prepaid balance | P1 (built) | Loyalty, payments | Revenue (salon ARPU, our upsell) |
 | 13 | Product upsell prompts (retail products linked to service, e.g. after colour suggest colour-safe shampoo) | P1 | Catalog | Revenue |
@@ -90,7 +90,7 @@ Priority: P0 = MVP, sellable in 6–8 weeks. P1 = months 3–5. P2 = months 6–
 
 Weeks 1–2: salon setup wizard, service menu, staff list, QR generation, walk-in queue page.
 Weeks 3–4: booking engine with stylist slots, consent screen, CRM, WhatsApp templates (confirm, remind, rebook).
-Weeks 5–6: billing with GST invoice, commission rules and staff view, review funnel, owner summary.
+Weeks 5–6: billing with GST invoice, commission rules and staff view, review link, owner summary.
 Weeks 7–8: recovered-revenue dashboard, pilot with 5 salons, fix what breaks.
 
 Out of MVP on purpose: inventory, memberships, multi-outlet, payroll, marketplace.
